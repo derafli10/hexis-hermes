@@ -93,5 +93,7 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
-- Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. **Reboot belum diuji** (uptime HP 6 hari); silent dan layar terkunci belum terkonfirmasi di log.
+- Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. Silent dan layar terkunci belum terkonfirmasi di log.
+- Alarm yang jatuh dalam sekitar 15 menit pertama setelah reboot terlewat. XOS memanggil app pihak ketiga bergiliran, satu per 10 detik mulai sekitar 10 menit setelah boot; pada uji 2026-12-27 `BootCompletedReceiver` baru jalan 14,5 menit setelah boot. Receiver tidak diblokir, dan sesi tetap tercatat benar saat app dibuka. Ide yang belum diuji: ikut mendengarkan `MEDIA_MOUNTED`, yang membangunkan WhatsApp kurang dari satu menit setelah kunci dibuka.
+- Notifikasi "Break Time" bisa tertinggal saat app dibuka setelah Focus dan Break sama-sama lewat: di `onStateChange` (`App.tsx`), notifikasi Break ditampilkan setelah perintah penghapusannya.
 - `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.
