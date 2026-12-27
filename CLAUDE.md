@@ -92,7 +92,7 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Deep link `hexis://timer-alarm` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState. Handler `restore-timer` di `App.tsx` tidak punya pengirim lagi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.
-- Cancel dan Skip Break terbukti jalan di HP saat app di background (2026-12-27). Saat app tertutup (XOS mematikannya ketika digeser), tekanan tombol diambil lewat `handleInitialTimerNotification` saat startup; jalur ini belum diuji di HP.
+- Tombol notifikasi terverifikasi lewat log HP dan bridge (2026-12-27): Cancel dan Skip Break saat app di background, serta Cancel saat app tertutup (dua kali). Belum diuji: Skip Break saat app tertutup, dan mengetuk badan notifikasi saat app tertutup (sesi harus tetap berjalan).
 - Kegagalan auto-sync tidak ditampilkan ke pengguna, misalnya saat Tailscale di HP mati setelah reboot.
 - Notifikasi "Focus Mode Active" tidak berganti saat Focus habis dan app di background, karena `AlarmReceiver` tidak menyentuh notifikasi progress; baru berganti saat app dibuka.
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
