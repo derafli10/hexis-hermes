@@ -565,6 +565,44 @@ export class TimerEngine {
   }
 
   /**
+   * Schedule the current phase's alarm again at its original deadline.
+   *
+   * Android drops alarms on reboot and force stop. Scheduling an alarm that
+   * still exists only replaces it, because the alarm ID is the same.
+   */
+  async restoreAlarms(): Promise<void> {
+    const session = loadTimerState();
+
+    if (!session) {
+      return;
+    }
+
+    try {
+      if (session.state === TimerState.RUNNING_FOCUS) {
+        const focusEnd =
+          (session.startTimeMs ?? session.createdAt) +
+          session.focusDurationMs;
+
+        if (focusEnd > Date.now()) {
+          await scheduleFocusEndAlarm(session.sessionId, focusEnd);
+        }
+      } else if (
+        session.state === TimerState.RUNNING_BREAK &&
+        session.breakStartTimeMs
+      ) {
+        const breakEnd =
+          session.breakStartTimeMs + session.breakDurationMs;
+
+        if (breakEnd > Date.now()) {
+          await scheduleBreakEndAlarm(session.sessionId, breakEnd);
+        }
+      }
+    } catch (error) {
+      console.warn('[TimerEngine] Failed to restore alarms:', error);
+    }
+  }
+
+  /**
    * Complete and clear the current session.
    */
   async completeSession(): Promise<void> {

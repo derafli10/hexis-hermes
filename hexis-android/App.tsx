@@ -885,6 +885,9 @@ export default function App() {
           }
         }
 
+        // Alarms may be gone after a reboot or force stop.
+        await timerEngine.restoreAlarms();
+
         const existingSession =
           timerEngine.getCurrentSession();
 

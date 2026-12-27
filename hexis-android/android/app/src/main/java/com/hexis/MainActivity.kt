@@ -46,35 +46,12 @@ class MainActivity : ReactActivity() {
     if (intent == null) return
     
     when (intent.action) {
-      BootCompletedReceiver.ACTION_RESTORE_TIMER -> {
-        handleRestoreTimerIntent(intent)
-      }
       ACTION_TIMER_ALARM_TRIGGERED -> {
         handleTimerAlarmIntent(intent)
       }
     }
   }
 
-  /**
-   * Process RESTORE_TIMER intent from BootCompletedReceiver.
-   * 
-   * When the device boots and an active timer session exists,
-   * BootCompletedReceiver launches this activity with RESTORE_TIMER action.
-   * We convert this to a deep link that React Native can handle via Linking API.
-   */
-  private fun handleRestoreTimerIntent(intent: Intent) {
-    val sessionId = intent.getStringExtra("sessionId")
-    val state = intent.getStringExtra("state")
-    
-    android.util.Log.d("MainActivity", "Handling RESTORE_TIMER intent: sessionId=$sessionId, state=$state")
-    
-    // Convert to deep link format for React Native Linking API
-    val deepLink = "hexis://restore-timer?sessionId=$sessionId&state=$state"
-    
-    // Store as data URI for React Native to consume
-    intent.data = android.net.Uri.parse(deepLink)
-  }
-  
   /**
    * Process TIMER_ALARM_TRIGGERED intent from AlarmReceiver.
    * 

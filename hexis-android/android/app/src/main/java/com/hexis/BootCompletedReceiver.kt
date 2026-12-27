@@ -3,82 +3,79 @@ package com.hexis
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.util.Log
 
 /**
- * BootCompletedReceiver restores active timer sessions after device reboot.
- * 
- * When the device boots, this receiver checks SharedPreferences for an active
- * timer session. If found, it launches MainActivity with a RESTORE_TIMER action,
- * allowing the app to resume the timer at the correct position in the cycle.
- * 
- * This ensures timer continuity across reboots, satisfying the timer hardening
- * requirements for reliability under all Android power states.
- * 
- * Requirements: FR-5 (Timer Hardening), FR-14 (Late Start Recovery), NFR-Reliability
- * Design: Native Integration §11.1 (BootCompletedReceiver)
+ * Restores the timer alarm after a reboot, because Android drops all alarms.
+ *
+ * Works from the SharedPreferences mirror without opening the app. JavaScript
+ * replays missed transitions into MMKV and the outbox when the app is opened.
+ *
+ * Requirements: FR-5 (Timer Hardening), FR-14 (Late Start Recovery)
  */
 class BootCompletedReceiver : BroadcastReceiver() {
-    
+
     companion object {
         private const val TAG = "BootCompletedReceiver"
-        private const val SHARED_PREFS_NAME = "timer_state"
+        private const val PREFS_NAME = "timer_state"
         private const val KEY_SESSION_ID = "session_id"
         private const val KEY_STATE = "state"
-        
-        const val ACTION_RESTORE_TIMER = "com.hexis.RESTORE_TIMER"
+        private const val KEY_FOCUS_END_TIME_MS = "focus_end_time_ms"
+        private const val KEY_BREAK_DURATION_MS = "break_duration_ms"
+        private const val KEY_BREAK_START_TIME_MS = "break_start_time_ms"
+        private const val KEY_BREAK_END_TIME_MS = "break_end_time_ms"
+        private const val KEY_IDLE_START_TIME_MS = "idle_start_time_ms"
     }
-    
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) {
             Log.w(TAG, "Received non-boot intent: ${intent.action}")
             return
         }
-        
-        Log.d(TAG, "Device booted, checking for active timer session")
-        
-        // Read SharedPreferences to detect active session
-        val sharedPreferences: SharedPreferences = context.getSharedPreferences(
-            SHARED_PREFS_NAME,
-            Context.MODE_PRIVATE
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val sessionId = prefs.getString(KEY_SESSION_ID, null)
+
+        if (sessionId.isNullOrBlank()) {
+            Log.d(TAG, "No active session to restore")
+            return
+        }
+
+        val plan = BootRestorePlanner.plan(
+            TimerSnapshot(
+                state = prefs.getString(KEY_STATE, null),
+                focusEndMs = prefs.getLong(KEY_FOCUS_END_TIME_MS, 0L),
+                breakDurationMs = prefs.getLong(KEY_BREAK_DURATION_MS, 0L),
+                breakStartMs = prefs.getLong(KEY_BREAK_START_TIME_MS, 0L),
+                breakEndMs = prefs.getLong(KEY_BREAK_END_TIME_MS, 0L)
+            ),
+            System.currentTimeMillis()
         )
-        
-        val sessionId = sharedPreferences.getString(KEY_SESSION_ID, null)
-        val state = sharedPreferences.getString(KEY_STATE, null)
-        
-        if (sessionId.isNullOrEmpty() || state.isNullOrEmpty()) {
-            Log.d(TAG, "No active session found, skipping restoration")
+
+        if (plan == null) {
+            Log.d(TAG, "Session $sessionId has no running phase to restore")
             return
         }
-        
-        // Check if state indicates an active session that needs restoration
-        val shouldRestore = when (state) {
-            "RUNNING_FOCUS", "RUNNING_BREAK", "IDLE" -> true
-            "PLANNED", "INTERRUPTED" -> false
-            else -> false
+
+        val saved = prefs.edit()
+            .putString(KEY_STATE, plan.state)
+            .putLong(KEY_BREAK_START_TIME_MS, plan.breakStartMs)
+            .putLong(KEY_BREAK_END_TIME_MS, plan.breakEndMs)
+            .putLong(KEY_IDLE_START_TIME_MS, plan.idleStartMs)
+            .commit()
+
+        if (!saved) {
+            Log.e(TAG, "Failed to persist restored state for session=$sessionId")
         }
-        
-        if (!shouldRestore) {
-            Log.d(TAG, "Session state '$state' does not require restoration")
-            return
+
+        val scheduled = plan.alarmPrefix?.let { prefix ->
+            TimerAlarmScheduler.schedule(context, "$prefix$sessionId", plan.alarmAtMs)
         }
-        
-        Log.i(TAG, "Active session detected (sessionId=$sessionId, state=$state), launching app")
-        
-        // Launch MainActivity with RESTORE_TIMER action
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            action = ACTION_RESTORE_TIMER
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("sessionId", sessionId)
-            putExtra("state", state)
-        }
-        
-        try {
-            context.startActivity(launchIntent)
-            Log.d(TAG, "MainActivity launched successfully for timer restoration")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to launch MainActivity: ${e.message}", e)
-        }
+
+        Log.i(
+            TAG,
+            "Session restored: session=$sessionId, state=${plan.state}, " +
+                "alarmScheduled=$scheduled"
+        )
     }
 }

@@ -6,6 +6,10 @@
  */
 
 import { TimerEngine } from '../TimerEngine';
+import {
+  scheduleBreakEndAlarm,
+  scheduleFocusEndAlarm,
+} from '../AlarmScheduler';
 import { loadTimerState } from '../TimerPersistence';
 import { GRACE_WINDOW_MS, SessionData, TimerState } from '../TimerTypes';
 
@@ -155,6 +159,48 @@ describe('session completion', () => {
     expect(states.at(-1)).toBe(TimerState.INTERRUPTED);
     expect(onInterrupted).toHaveBeenCalledTimes(1);
     expect(loadTimerState()).toBeNull();
+  });
+
+  describe('restoreAlarms', () => {
+    const focusAlarm = scheduleFocusEndAlarm as jest.Mock;
+    const breakAlarm = scheduleBreakEndAlarm as jest.Mock;
+
+    it('schedules the Focus alarm again at its original deadline', async () => {
+      const session = await start();
+      focusAlarm.mockClear();
+      jest.setSystemTime(START + 60_000);
+
+      await engine.restoreAlarms();
+
+      expect(focusAlarm.mock.calls).toEqual([
+        [session.sessionId, focusEnd(session)],
+      ]);
+    });
+
+    it('schedules the Break alarm again at its original deadline', async () => {
+      const session = await start();
+      jest.setSystemTime(focusEnd(session));
+      await engine.transitionToBreak(focusEnd(session));
+      focusAlarm.mockClear();
+      breakAlarm.mockClear();
+
+      await engine.restoreAlarms();
+
+      expect(focusAlarm).not.toHaveBeenCalled();
+      expect(breakAlarm.mock.calls).toEqual([
+        [session.sessionId, breakEnd(session)],
+      ]);
+    });
+
+    it('does not schedule an alarm whose deadline has passed', async () => {
+      const session = await start();
+      focusAlarm.mockClear();
+      jest.setSystemTime(focusEnd(session));
+
+      await engine.restoreAlarms();
+
+      expect(focusAlarm).not.toHaveBeenCalled();
+    });
   });
 
   it('completes the previous session when a new Focus starts within grace', async () => {

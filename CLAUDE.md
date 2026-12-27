@@ -30,8 +30,8 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 ## File yang harus berubah bersama
 
 - Schema state native: `src/services/NativeTimerState.ts`, `TimerStateModule.kt`, `AlarmReceiver.kt`, `BootCompletedReceiver.kt` (key SharedPreferences diduplikasi di tiap file).
-- Alarm ID `focus_end_<id>` / `break_end_<id>`: `AlarmScheduler.ts`, `AlarmReceiver.kt`, `App.tsx`. Intent, action, dan request code harus identik di `AlarmManagerModule.kt` dan `AlarmReceiver.kt`; kalau tidak, cancel gagal dan alarm bisa ganda.
-- Channel `hexis_timer_alarm`: `NotificationService.ts` dan `AlarmReceiver.kt`. Setting channel tidak bisa diubah setelah dibuat; perubahan suara atau audio usage butuh channel ID baru.
+- Alarm ID `focus_end_<id>` / `break_end_<id>`: `AlarmScheduler.ts`, `AlarmReceiver.kt`, `App.tsx`. Intent, action, dan request code harus identik di `AlarmManagerModule.kt` dan `TimerAlarmScheduler.kt`; kalau tidak, cancel gagal dan alarm bisa ganda.
+- Channel `hexis_timer_alarm_v2`: dibuat hanya di `TimerAlarmChannel.kt` (`USAGE_ALARM`), ID-nya dipakai juga di `NotificationService.ts`. Jangan membuatnya lewat Notifee, karena Notifee selalu memakai volume notifikasi. Perubahan suara atau audio usage butuh channel ID baru.
 - Event timer: `TimerEngine.emitOutboxEvent`, `app/routes/events.py`, `QuotaService.ts`.
 - Logical day mulai 03:00 WIB: `src/utils/logicalDay.ts`, `telegram_router.py`.
 
@@ -40,6 +40,7 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 - `AlarmReceiver` adalah satu-satunya sumber chime completion. JS hanya transisi state dan progress notification yang silent.
 - Jangan membuka MainActivity secara paksa saat timer selesai.
 - Sesi dihitung selesai begitu Focus habis. `TIMER_COMPLETED` ditulis saat grace habis, Cancel saat Break, atau sesi berikutnya dimulai. Hanya Cancel saat Focus yang menghasilkan `INTERRUPTED`. Ini menggantikan aturan grace di `.kiro/specs/.../design.md`.
+- Setelah reboot, `BootCompletedReceiver` menjadwalkan ulang alarm tanpa membuka app (logika di `BootRestorePlanner.kt`). `TimerEngine.restoreAlarms()` melakukan hal yang sama saat app dibuka. Deadline yang sudah lewat tidak dibunyikan.
 - Transisi memakai deadline asli, bukan waktu app dibuka, dan harus idempotent.
 
 ## Keamanan data
@@ -68,6 +69,7 @@ npx tsc --noEmit
 npx jest --runInBand
 # dari hexis-android\android
 .\gradlew.bat :app:compileDebugKotlin
+.\gradlew.bat :app:testDebugUnitTest
 # dari hermes-bridge (test memakai DB sementara)
 .\venv\Scripts\python.exe -m pytest tests
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8765
@@ -80,10 +82,9 @@ FastAPI otomatis berjalan saat login lewat scheduled task `Hexis-FastAPI` (port 
 
 Hapus butir yang sudah diperbaiki dan diverifikasi.
 
-- Alarm tidak dijadwalkan ulang setelah reboot.
-- Channel alarm dibuat Notifee dengan `USAGE_NOTIFICATION`, bukan `USAGE_ALARM`.
-- Deep link `hexis://timer-alarm` dan `restore-timer` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState.
+- Deep link `hexis://timer-alarm` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState. Handler `restore-timer` di `App.tsx` tidak punya pengirim lagi.
 - Auto-sync tidak pernah dimulai; sync hanya manual, 10 event per tekan. Satu event yang ditolak menahan seluruh antrean.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
-- `AlarmScheduler` dan Kotlin belum punya test.
+- Chime saat silent/DND/layar terkunci dan pemulihan setelah reboot belum diuji di HP.
+- `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.

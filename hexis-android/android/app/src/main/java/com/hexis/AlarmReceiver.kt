@@ -1,9 +1,7 @@
 ﻿
 package com.hexis
 
-import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -39,8 +37,6 @@ class AlarmReceiver : BroadcastReceiver() {
 
         private const val KEY_BREAK_ALARM_NOTIFIED_SESSION_ID =
             "break_alarm_notified_session_id"
-
-        private const val CHANNEL_ID_ALARM = "hexis_timer_alarm"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -234,7 +230,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         // Schedule the next alarm from native code.
         // This does not depend on MainActivity or React Native.
-        val breakAlarmScheduled = scheduleNativeAlarm(
+        val breakAlarmScheduled = TimerAlarmScheduler.schedule(
             context = context,
             alarmId = "break_end_$sessionId",
             triggerAtMs = breakEnd
@@ -407,73 +403,6 @@ class AlarmReceiver : BroadcastReceiver() {
         )
     }
 
-    private fun scheduleNativeAlarm(
-        context: Context,
-        alarmId: String,
-        triggerAtMs: Long
-    ): Boolean {
-        return try {
-            val alarmManager = context.getSystemService(
-                Context.ALARM_SERVICE
-            ) as AlarmManager
-
-            val intent = Intent(
-                context,
-                AlarmReceiver::class.java
-            ).apply {
-                action = ACTION_TIMER_ALARM
-                putExtra(EXTRA_ALARM_ID, alarmId)
-                putExtra(EXTRA_TRIGGER_AT_MS, triggerAtMs)
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                alarmId.hashCode(),
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-            )
-
-            if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                !alarmManager.canScheduleExactAlarms()
-            ) {
-                Log.w(
-                    TAG,
-                    "Exact alarm permission unavailable; " +
-                        "using inexact idle-allowed alarm"
-                )
-
-                alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMs,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMs,
-                    pendingIntent
-                )
-            }
-
-            Log.d(
-                TAG,
-                "Native alarm scheduled: id=$alarmId, " +
-                    "triggerAt=$triggerAtMs"
-            )
-
-            true
-        } catch (error: Exception) {
-            Log.e(
-                TAG,
-                "Failed to schedule native alarm: ${error.message}",
-                error
-            )
-            false
-        }
-    }
-
     private fun showAlarmNotification(
         context: Context,
         sessionId: String,
@@ -486,10 +415,7 @@ class AlarmReceiver : BroadcastReceiver() {
             Context.NOTIFICATION_SERVICE
         ) as NotificationManager
 
-        ensureAlarmChannel(
-            context,
-            notificationManager
-        )
+        TimerAlarmChannel.ensure(context)
 
         val launchIntent = Intent(
             context,
@@ -532,7 +458,7 @@ class AlarmReceiver : BroadcastReceiver() {
         ) {
             Notification.Builder(
                 context,
-                CHANNEL_ID_ALARM
+                TimerAlarmChannel.ID
             )
         } else {
             Notification.Builder(context)
@@ -580,57 +506,5 @@ class AlarmReceiver : BroadcastReceiver() {
             TAG,
             "Alarm notification displayed: $alarmId"
         )
-    }
-
-    private fun ensureAlarmChannel(
-        context: Context,
-        notificationManager: NotificationManager
-    ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return
-        }
-
-        // Do not recreate or overwrite an existing user-configured channel.
-        if (
-            notificationManager.getNotificationChannel(
-                CHANNEL_ID_ALARM
-            ) != null
-        ) {
-            return
-        }
-
-        val soundUri = Uri.parse(
-            "android.resource://${context.packageName}/" +
-                "${R.raw.alarm_chime}"
-        )
-
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(
-                AudioAttributes.CONTENT_TYPE_SONIFICATION
-            )
-            .build()
-
-        val channel = NotificationChannel(
-            CHANNEL_ID_ALARM,
-            "Timer Alarms",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Sound alerts when timer phases complete"
-            enableVibration(true)
-            vibrationPattern = longArrayOf(
-                0L,
-                500L,
-                250L,
-                500L
-            )
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            setSound(
-                soundUri,
-                audioAttributes
-            )
-        }
-
-        notificationManager.createNotificationChannel(channel)
     }
 }

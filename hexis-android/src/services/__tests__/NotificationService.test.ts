@@ -19,6 +19,7 @@ import {
   updateBreakNotification,
   cancelNotification,
   cancelAllNotifications,
+  previewAlarmSound,
 } from '../NotificationService';
 import { tokens } from '../../theme/tokens';
 
@@ -50,20 +51,21 @@ describe('NotificationService', () => {
   });
 
   describe('initializeNotifications', () => {
-    it('should create the alarm channel with the chime', async () => {
+    it('leaves the alarm channel to native code', async () => {
+      // Notifee can only create channels on the notification volume stream.
       await initializeNotifications();
 
-      expect(notifee.createChannel).toHaveBeenCalledWith({
-        id: 'hexis_timer_alarm',
-        name: 'Timer Alarms',
-        description: 'Sound alerts when timer phases complete',
-        importance: AndroidImportance.HIGH,
-        bypassDnd: true,
-        vibration: true,
-        sound: 'alarm_chime',
-        lights: true,
-        lightColor: tokens.colors.accentFocus,
-      });
+      const ids = (notifee.createChannel as jest.Mock).mock.calls.map(
+        ([channel]) => channel.id
+      );
+      expect(ids).toEqual(['hexis_timer_status_silent_v1']);
+    });
+
+    it('previews the chime on the native alarm channel', async () => {
+      await previewAlarmSound();
+
+      const { android } = (notifee.displayNotification as jest.Mock).mock.calls[0][0];
+      expect(android.channelId).toBe('hexis_timer_alarm_v2');
     });
 
     it('should create a silent channel for timer progress', async () => {
@@ -241,7 +243,7 @@ describe('NotificationService', () => {
           title: '✅ Session Complete!',
           body: `Great work on "${taskTitle}"`,
           android: expect.objectContaining({
-            channelId: 'hexis_timer_alarm',
+            channelId: 'hexis_timer_alarm_v2',
             category: AndroidCategory.ALARM,
             importance: AndroidImportance.HIGH,
             ongoing: false,

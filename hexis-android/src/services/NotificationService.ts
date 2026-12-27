@@ -30,7 +30,9 @@ import { tokens } from '../theme/tokens';
 /**
  * Notification channel IDs
  */
-const CHANNEL_ID_ALARM = 'hexis_timer_alarm';
+// Created natively in TimerAlarmChannel.kt, because Notifee cannot use the
+// alarm volume stream. Keep both IDs identical.
+const CHANNEL_ID_ALARM = 'hexis_timer_alarm_v2';
 
 // Use a new ID because Android notification channel settings
 // cannot reliably be changed after a channel has been created.
@@ -58,26 +60,13 @@ function formatTime(milliseconds: number): string {
 /**
  * Initialize notification channels.
  *
- * ALARM channel:
- * One-shot notifications with alarm_chime.
- *
  * TIMER STATUS channel:
  * Silent persistent progress notifications.
+ *
+ * The ALARM channel is created by native code on application start.
  */
 export async function initializeNotifications(): Promise<void> {
   try {
-    await notifee.createChannel({
-      id: CHANNEL_ID_ALARM,
-      name: 'Timer Alarms',
-      description: 'Sound alerts when timer phases complete',
-      importance: AndroidImportance.HIGH,
-      bypassDnd: true,
-      vibration: true,
-      sound: 'alarm_chime',
-      lights: true,
-      lightColor: tokens.colors.accentFocus,
-    });
-
     await notifee.createChannel({
       id: CHANNEL_ID_TIMER_STATUS,
       name: 'Timer Status',
