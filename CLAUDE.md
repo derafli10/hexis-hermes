@@ -42,7 +42,7 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 - Jangan membuka MainActivity secara paksa saat timer selesai.
 - Sesi dihitung selesai begitu Focus habis. `TIMER_COMPLETED` ditulis saat grace habis, Cancel saat Break, atau sesi berikutnya dimulai. Hanya Cancel saat Focus yang menghasilkan `INTERRUPTED`. Ini menggantikan aturan grace di `.kiro/specs/.../design.md`.
 - Setelah reboot, `BootCompletedReceiver` menjadwalkan ulang alarm tanpa membuka app (logika di `BootRestorePlanner.kt`). `TimerEngine.restoreAlarms()` melakukan hal yang sama saat app dibuka. Deadline yang sudah lewat tidak dibunyikan.
-- Auto-sync berjalan saat app di foreground (langsung, lalu tiap 60 detik). Bridge melaporkan hasil per event: event tidak valid ditandai `rejected`, tetap tersimpan di outbox, dan hanya dikirim ulang lewat Sync Now. Error sementara menggagalkan batch supaya dicoba lagi.
+- Auto-sync berjalan saat app di foreground (langsung, lalu tiap 60 detik). Bridge melaporkan hasil per event: event tidak valid ditandai `rejected`, tetap tersimpan di outbox, dan hanya dikirim ulang lewat Sync Now. Error sementara menggagalkan batch supaya dicoba lagi. Bila sync gagal dan data tertua sudah menunggu 10 menit, timeline menampilkan `SyncStatusBanner`.
 - Check-in yang lebih tua dari `CHECKIN_MAX_AGE_MINUTES` (default 120) menjadi `EXPIRED` dan tidak dikirim ke Telegram. Pengiriman hanya lewat `flush_unsent_checkins`.
 - Pesan Telegram masuk diterima Hermes, bukan FastAPI (`TELEGRAM_POLLING_ENABLED=false`; jangan dinyalakan, bot yang sama akan konflik). Balasan check-in disimpan lewat tool MCP `get_open_checkins` dan `answer_checkin`: otomatis bila hanya satu yang terbuka. Bila beberapa terbuka, tool menolak sampai pengguna menyebut sesinya, dan menolak bila judul atau jam yang disebut tidak cocok dengan `checkin_id`; aturan ini ditegakkan di kode karena model mengabaikan instruksi teks.
 - Error yang perlu dibaca Hermes harus memakai `ToolError` di `mcp_server/server.py`; exception lain disembunyikan SDK.
@@ -93,7 +93,7 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.
 - Tombol notifikasi terverifikasi lewat log HP dan bridge (2026-12-27): Cancel dan Skip Break saat app di background, serta Cancel saat app tertutup (dua kali). Belum diuji: Skip Break saat app tertutup, dan mengetuk badan notifikasi saat app tertutup (sesi harus tetap berjalan).
-- Kegagalan auto-sync tidak ditampilkan ke pengguna, misalnya saat Tailscale di HP mati setelah reboot.
+- Banner sync gagal (`SyncStatusBanner`) belum diuji di HP.
 - Notifikasi "Focus Mode Active" tidak berganti saat Focus habis dan app di background, karena `AlarmReceiver` tidak menyentuh notifikasi progress; baru berganti saat app dibuka.
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
 - Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. Silent dan layar terkunci belum terkonfirmasi di log.

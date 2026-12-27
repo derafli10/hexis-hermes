@@ -66,6 +66,7 @@ import { PermissionsPrompt } from './src/components/PermissionsPrompt';
 import {
   BlockEditorSavePayload,
   BlockEditorSheet,
+  SyncStatusBanner,
 } from './src/components';
 
 import { calculateLogicalDay } from './src/utils/logicalDay';
@@ -403,6 +404,8 @@ function MainContent({
             />
           </View>
         )}
+
+      {!isTimerActive && <SyncStatusBanner service={syncService} />}
 
       {isTimerActive ? (
         <ActiveTimer

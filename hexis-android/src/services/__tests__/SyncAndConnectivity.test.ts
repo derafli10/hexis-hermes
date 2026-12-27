@@ -90,6 +90,9 @@ describe('SyncService & ConnectivityService', () => {
     jest.spyOn(dbService, 'getAppState').mockResolvedValue(null);
     const markSpy = jest.spyOn(dbService, 'markEventSynced').mockResolvedValue();
 
+    jest
+      .spyOn(dbService, 'getOutboxBacklog')
+      .mockResolvedValue({ count: 1, oldestCreatedAt: 2000 });
     const fetchMock = jest.fn().mockRejectedValue(new Error('Network error'));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 

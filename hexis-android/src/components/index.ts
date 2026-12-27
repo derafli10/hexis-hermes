@@ -24,6 +24,7 @@ export {
   type TimerDisplayProps,
   type TimerDisplayMode,
 } from './TimerDisplay';
+export { SyncStatusBanner, type SyncStatusBannerProps } from './SyncStatusBanner';
 export { PermissionsPrompt, type PermissionsPromptProps } from './PermissionsPrompt';
 export {
   BlockEditorSheet,

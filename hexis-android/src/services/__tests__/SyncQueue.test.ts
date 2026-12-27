@@ -4,7 +4,7 @@
 
 import { AppState } from 'react-native';
 import { dbService } from '../../database/DatabaseService';
-import { SyncService } from '../SyncService';
+import { SyncProblem, SyncService } from '../SyncService';
 
 jest.mock('expo-sqlite', () =>
   require('../../database/testing/inMemorySqlite').createInMemorySqlite(),
@@ -99,6 +99,87 @@ describe('SyncService queue', () => {
 
     expect(result.synced).toBe(1);
     expect(await pendingTypes()).toEqual([]);
+  });
+
+  describe('problem status', () => {
+    const MINUTE = 60_000;
+    let service: SyncService;
+    let problems: (SyncProblem | null)[];
+
+    const addEvent = async (minutesAgo: number) => {
+      const created = Date.now() - minutesAgo * MINUTE;
+      jest.spyOn(Date, 'now').mockReturnValueOnce(created);
+      await dbService.createOutboxEvent('TIMER_STARTED', {});
+      return created;
+    };
+
+    const respond = (response: unknown) => {
+      globalThis.fetch = jest.fn(async () => {
+        if (response instanceof Error) throw response;
+        return response;
+      }) as unknown as typeof fetch;
+    };
+
+    beforeEach(() => {
+      service = newService();
+      problems = [];
+      service.subscribe((problem) => problems.push(problem));
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('starts without a problem', () => {
+      expect(problems).toEqual([null]);
+    });
+
+    it('reports how much data is stuck and since when', async () => {
+      const oldest = await addEvent(30);
+      await addEvent(5);
+      respond(new Error('Failed to connect'));
+
+      await service.syncNow();
+
+      expect(problems.at(-1)).toEqual({
+        kind: 'unreachable',
+        pending: 2,
+        oldestMs: oldest,
+      });
+    });
+
+    it.each([
+      [401, 'unauthorized'],
+      [500, 'server'],
+    ])('distinguishes HTTP %i', async (status, kind) => {
+      await addEvent(30);
+      respond({ ok: false, status, statusText: '' });
+
+      await service.syncNow();
+
+      expect(problems.at(-1)?.kind).toBe(kind);
+    });
+
+    it('stays quiet about a short interruption', async () => {
+      await addEvent(5);
+      respond(new Error('Failed to connect'));
+
+      await service.syncNow();
+
+      expect(problems.at(-1)).toBeNull();
+    });
+
+    it('clears the problem after a successful sync', async () => {
+      await addEvent(30);
+      const working = globalThis.fetch;
+      respond(new Error('Failed to connect'));
+      await service.syncNow();
+
+      globalThis.fetch = working;
+      await service.syncNow();
+
+      expect(problems.at(-1)).toBeNull();
+    });
   });
 
   it('syncs as soon as auto-sync starts in the foreground', async () => {

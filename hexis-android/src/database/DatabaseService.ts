@@ -503,6 +503,22 @@ export class DatabaseService {
   }
 
   /**
+   * Count the unsynced events and find when the oldest was created
+   * @param excludeIds Events to leave out, such as those the bridge rejected
+   */
+  async getOutboxBacklog(
+    excludeIds: string[] = []
+  ): Promise<{ count: number; oldestCreatedAt: number | null }> {
+    const db = this.getDb();
+    const row = await db.getFirstAsync<{ count: number; oldest: number | null }>(
+      `SELECT COUNT(*) AS count, MIN(created_at) AS oldest FROM outbox_events
+       WHERE synced_at IS NULL AND id NOT IN (${excludeIds.map(() => '?').join(', ')})`,
+      ...excludeIds
+    );
+    return { count: row?.count ?? 0, oldestCreatedAt: row?.oldest ?? null };
+  }
+
+  /**
    * Mark an outbox event as synced
    * @param id Event ID
    */
