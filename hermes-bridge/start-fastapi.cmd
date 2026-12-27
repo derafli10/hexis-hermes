@@ -1,5 +1,5 @@
 @echo off
-cd /d "C:\Projects\hexis-hermes\hermes-bridge"
+cd /d "%~dp0"
 
 if not exist logs mkdir logs
 

@@ -49,7 +49,7 @@ Tanpa persetujuan eksplisit, jangan: menghapus/reset SQLite, tabel, MMKV, atau a
 - Jangan menjalankan `expo prebuild --clean`: Kotlin di `android/` ditulis tangan dan akan hilang. Untuk folder ini, abaikan aturan "never edit android by hand" di `hexis-android/AGENTS.md`.
 - `hexis-android/android/` dilacak git (hanya output build yang diabaikan). Jangan mengembalikan aturan `/android` di `.gitignore`.
 - Jangan menampilkan atau meng-commit isi `.env`. `.env.example` hanya boleh berisi placeholder.
-- Startup FastAPI dengan `.env` asli bisa mengirim check-in Telegram sungguhan.
+- Startup FastAPI dengan `.env` asli bisa mengirim check-in Telegram sungguhan. Di PowerShell, `$env:TELEGRAM_BOT_TOKEN=''` menghapus variabelnya sehingga token dari `.env` tetap terpakai; untuk uji terisolasi, set env kosong lewat Git Bash atau Python.
 
 ## Aturan kerja
 
@@ -79,7 +79,7 @@ npx jest --runInBand
 
 Hapus butir yang sudah diperbaiki dan diverifikasi.
 
-- Project pindah dari `C:\Projects` ke `D:\Projects`; path lama masih ada di `start-fastapi.cmd`, task `Hexis-FastAPI`, dan `mcp_servers.hexis_productivity` pada profil Hermes hexis.
+- Scheduled task `Hexis-FastAPI` masih menunjuk `C:\Projects` dan berstatus Disabled; mengubahnya butuh PowerShell Administrator.
 - Alarm tidak dijadwalkan ulang setelah reboot.
 - Channel alarm dibuat Notifee dengan `USAGE_NOTIFICATION`, bukan `USAGE_ALARM`.
 - Deep link `hexis://timer-alarm` dan `restore-timer` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState.
