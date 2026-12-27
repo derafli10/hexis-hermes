@@ -87,5 +87,5 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Auto-sync tidak pernah dimulai; sync hanya manual, 10 event per tekan. Satu event yang ditolak menahan seluruh antrean.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
-- Chime Focus dan Break terbukti berbunyi lewat stream alarm di HP pada mode normal (2026-12-27). Silent, DND, layar terkunci, dan reboot belum diuji.
+- (Terverifikasi di Infinix X6886, 2026-12-27, dikonfirmasi pengguna) Chime berbunyi pada layar terkunci, silent, DND, dan setelah reboot.
 - `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.
