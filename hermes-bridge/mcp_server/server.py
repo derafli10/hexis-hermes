@@ -12,6 +12,8 @@ from urllib.parse import quote, urlsplit
 import httpx
 from dotenv import load_dotenv
 from mcp.server import MCPServer
+# Only ToolError messages reach the model; other exceptions are hidden from it.
+from mcp.server.mcpserver.exceptions import ToolError
 
 
 # ---------------------------------------------------------
@@ -73,20 +75,20 @@ def _validate_logical_day(value: str) -> str:
     try:
         parsed = date.fromisoformat(value)
     except (TypeError, ValueError):
-        raise ValueError("logical_day must use YYYY-MM-DD format.")
+        raise ToolError("logical_day must use YYYY-MM-DD format.")
 
     if parsed.isoformat() != value:
-        raise ValueError("logical_day must use canonical YYYY-MM-DD format.")
+        raise ToolError("logical_day must use canonical YYYY-MM-DD format.")
 
     return value
 
 
 def _validate_pagination(limit: int, offset: int) -> None:
     if not 1 <= limit <= MAX_LIMIT:
-        raise ValueError(f"limit must be between 1 and {MAX_LIMIT}.")
+        raise ToolError(f"limit must be between 1 and {MAX_LIMIT}.")
 
     if offset < 0:
-        raise ValueError("offset cannot be negative.")
+        raise ToolError("offset cannot be negative.")
 
 
 def _event_timestamp_ms(occurred_at: str, logical_day: str) -> int:
@@ -98,19 +100,19 @@ def _event_timestamp_ms(occurred_at: str, logical_day: str) -> int:
         normalized = occurred_at.strip().replace("Z", "+00:00")
         event_time = datetime.fromisoformat(normalized)
     except (AttributeError, ValueError):
-        raise ValueError(
+        raise ToolError(
             "occurred_at must be a valid ISO 8601 timestamp, "
             "including a timezone offset, e.g. "
             "2026-12-18T09:30:00+07:00."
         )
 
     if event_time.tzinfo is None or event_time.utcoffset() is None:
-        raise ValueError("occurred_at must include an explicit timezone.")
+        raise ToolError("occurred_at must include an explicit timezone.")
 
     actual_logical_day = event_time.astimezone(WIB).date().isoformat()
 
     if actual_logical_day != logical_day:
-        raise ValueError(
+        raise ToolError(
             f"The timestamp corresponds to {actual_logical_day} "
             f"in Asia/Jakarta, not {logical_day}."
         )
@@ -150,7 +152,7 @@ async def _api_request(
             )
 
             if response.status_code == 401:
-                raise RuntimeError(
+                raise ToolError(
                     "Agent API rejected authentication. "
                     "Check HEXIS_AGENT_TOKEN in the project .env."
                 )
@@ -162,7 +164,7 @@ async def _api_request(
                 except ValueError:
                     detail = response.text[:1000]
 
-                raise RuntimeError(
+                raise ToolError(
                     f"Agent API returned HTTP {response.status_code}: "
                     f"{detail}"
                 )
@@ -170,13 +172,13 @@ async def _api_request(
             try:
                 return response.json()
             except ValueError:
-                raise RuntimeError("Agent API returned invalid JSON.")
+                raise ToolError("Agent API returned invalid JSON.")
 
     except httpx.TimeoutException:
-        raise RuntimeError("Timed out while connecting to the local Agent API.")
+        raise ToolError("Timed out while connecting to the local Agent API.")
 
     except httpx.RequestError as exc:
-        raise RuntimeError(
+        raise ToolError(
             "Could not connect to the local Hexis Agent API. "
             "Check whether FastAPI is running on port 8765. "
             f"Details: {type(exc).__name__}"
@@ -225,11 +227,73 @@ async def get_session(session_id: str) -> str:
     This is a read-only operation.
     """
     if not session_id.strip():
-        raise ValueError("session_id cannot be empty.")
+        raise ToolError("session_id cannot be empty.")
 
     data = await _api_request(
         "GET",
         f"/api/agent/sessions/{quote(session_id, safe='')}",
+    )
+    return _json_text(data)
+
+
+# ---------------------------------------------------------
+# Accountability check-in tools
+# ---------------------------------------------------------
+
+@mcp.tool()
+async def get_open_checkins() -> str:
+    """
+    List check-in questions the user has not answered yet (last 24 hours).
+
+    After each focus session a separate service asks the user in this same
+    Telegram chat: "Sesi selesai: <task>! Apa output konkret yang berhasil
+    kamu selesaikan?" That question is NOT visible in your conversation.
+
+    Call this tool whenever the user reports what they did, finished, or
+    failed to finish, by text or voice, even if they do not mention a
+    check-in. An empty list means nothing is waiting for an answer.
+    This is a read-only operation.
+    """
+    data = await _api_request("GET", "/api/agent/checkins/open")
+    return _json_text(data)
+
+
+@mcp.tool()
+async def answer_checkin(checkin_id: str, answer: str) -> str:
+    """
+    Save the user's answer to a check-in question.
+
+    IMPORTANT:
+    - Get checkin_id from get_open_checkins first. Never invent it.
+    - If the message clearly answers one open check-in, save it right away
+      without asking for permission.
+    - Match by task title or by the quoted question. If several check-ins
+      are open and it is unclear which one is meant, or it is unclear
+      whether the message is an answer at all, ask the user first.
+    - Never save questions, commands, or unrelated conversation.
+    - answer must contain the user's own words. Do not summarize, translate,
+      or improve them.
+    - A later addition about the same session may be saved with the same
+      checkin_id.
+
+    After saving, respond to the content briefly: acknowledge concrete
+    results, or ask one specific question if the answer is vague.
+    """
+    checkin_id = checkin_id.strip()
+
+    if not checkin_id:
+        raise ToolError("checkin_id cannot be empty.")
+
+    if not answer.strip():
+        raise ToolError("answer cannot be empty.")
+
+    if len(answer) > 20_000:
+        raise ToolError("answer cannot exceed 20,000 characters.")
+
+    data = await _api_request(
+        "POST",
+        f"/api/agent/checkins/{quote(checkin_id, safe='')}/answer",
+        json_body={"answer": answer},
     )
     return _json_text(data)
 
@@ -285,10 +349,10 @@ async def search_journals(
     query = query.strip()
 
     if not query:
-        raise ValueError("query cannot be empty.")
+        raise ToolError("query cannot be empty.")
 
     if len(query) > 200:
-        raise ValueError("query cannot exceed 200 characters.")
+        raise ToolError("query cannot exceed 200 characters.")
 
     _validate_pagination(limit, offset)
 
@@ -317,7 +381,7 @@ async def get_journal(entry_id: str) -> str:
     This is a read-only operation.
     """
     if not entry_id.strip():
-        raise ValueError("entry_id cannot be empty.")
+        raise ToolError("entry_id cannot be empty.")
 
     data = await _api_request(
         "GET",
@@ -361,10 +425,10 @@ async def create_journal_entry(
     """
 
     if not content.strip():
-        raise ValueError("content cannot be empty.")
+        raise ToolError("content cannot be empty.")
 
     if len(content) > 20_000:
-        raise ValueError("content cannot exceed 20,000 characters.")
+        raise ToolError("content cannot exceed 20,000 characters.")
 
     _validate_logical_day(logical_day)
 
@@ -377,17 +441,17 @@ async def create_journal_entry(
         summary = summary.strip() or None
 
         if summary is not None and len(summary) > 2_000:
-            raise ValueError("summary cannot exceed 2,000 characters.")
+            raise ToolError("summary cannot exceed 2,000 characters.")
 
     if tags is None:
         tags = []
 
     if len(tags) > 20:
-        raise ValueError("A maximum of 20 tags is allowed.")
+        raise ToolError("A maximum of 20 tags is allowed.")
 
     for tag in tags:
         if not isinstance(tag, str) or len(tag) > 80:
-            raise ValueError("Each tag must be a string of at most 80 characters.")
+            raise ToolError("Each tag must be a string of at most 80 characters.")
 
     if related_session_id is not None:
         related_session_id = related_session_id.strip() or None
@@ -396,7 +460,7 @@ async def create_journal_entry(
             related_session_id is not None
             and len(related_session_id) > 128
         ):
-            raise ValueError("related_session_id is too long.")
+            raise ToolError("related_session_id is too long.")
 
     payload = {
         "content": content,

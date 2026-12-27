@@ -334,6 +334,79 @@ class DatabaseRepository:
             row = await cur.fetchone()
             return dict(row) if row else None
 
+    async def get_open_checkins(self, sent_after_ms: int) -> list[dict[str, Any]]:
+        """Check-ins that were sent but not answered yet, newest first."""
+        async with get_connection(self.db_path) as conn:
+            cur = await conn.execute(
+                """
+                SELECT
+                    pc.id, pc.session_id, pc.due_at_ms, pc.sent_at_ms,
+                    s.task_title, s.block_type, s.planned_duration_ms
+                FROM pending_checkins pc
+                JOIN sessions s ON pc.session_id = s.id
+                WHERE pc.status = 'SENT' AND pc.sent_at_ms >= ?
+                ORDER BY pc.due_at_ms DESC
+                """,
+                (sent_after_ms,),
+            )
+            return [dict(row) for row in await cur.fetchall()]
+
+    async def answer_checkin(
+        self, checkin_id: str, answer: str
+    ) -> tuple[str, str | None]:
+        """Store an answer and close the check-in in one transaction.
+
+        Returns (outcome, session_id). The outcome is "saved", "already_saved",
+        "not_found", or "not_answerable" when it was never sent or has expired.
+        """
+        now = _now_ms()
+        async with get_connection(self.db_path) as conn:
+            # Take the write lock first, so two identical calls cannot both insert.
+            await conn.execute("BEGIN IMMEDIATE")
+            cur = await conn.execute(
+                "SELECT session_id, checkin_type, status FROM pending_checkins WHERE id = ?",
+                (checkin_id,),
+            )
+            checkin = await cur.fetchone()
+            if checkin is None:
+                return "not_found", None
+            if checkin["status"] not in ("SENT", "ANSWERED"):
+                return "not_answerable", checkin["session_id"]
+
+            cur = await conn.execute(
+                """
+                SELECT 1 FROM session_checkins
+                WHERE pending_checkin_id = ? AND user_text = ?
+                """,
+                (checkin_id, answer),
+            )
+            if await cur.fetchone() is not None:
+                return "already_saved", checkin["session_id"]
+
+            await conn.execute(
+                """
+                INSERT INTO session_checkins (
+                    id, pending_checkin_id, session_id, checkin_type,
+                    user_text, responded_at_ms, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    checkin_id,
+                    checkin["session_id"],
+                    checkin["checkin_type"],
+                    answer,
+                    now,
+                    now,
+                ),
+            )
+            await conn.execute(
+                "UPDATE pending_checkins SET status = 'ANSWERED' WHERE id = ?",
+                (checkin_id,),
+            )
+            await conn.commit()
+            return "saved", checkin["session_id"]
+
     async def create_session_checkin(
         self,
         session_id: str,

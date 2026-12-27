@@ -74,6 +74,12 @@ class HealthOut(BaseModel):
     whisper_ready: bool = False
 
 
+class AgentCheckinAnswerIn(BaseModel):
+    """Request schema for answering a check-in through Hexis Agent."""
+
+    answer: str = Field(..., min_length=1, max_length=20000)
+
+
 class AgentJournalCreateIn(BaseModel):
     """Request schema for creating a journal entry through Hexis Agent."""
 

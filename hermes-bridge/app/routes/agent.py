@@ -1,5 +1,5 @@
 
-"""Read-only productivity and controlled journaling API for Hexis Agent."""
+"""Read-only productivity, journaling, and check-in API for Hexis Agent."""
 
 from __future__ import annotations
 
@@ -12,13 +12,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.database.db import get_connection
-from app.models.schemas import AgentJournalCreateIn
+from app.models.schemas import AgentCheckinAnswerIn, AgentJournalCreateIn
 from app.routes.agent_auth import verify_hexis_agent_token
 from app.services.database import DatabaseRepository, db_repo
 
 logger = logging.getLogger(__name__)
 
 WIB = timezone(timedelta(hours=7))
+
+OPEN_CHECKIN_WINDOW = timedelta(hours=24)
 
 router = APIRouter(
     prefix="/api/agent",
@@ -197,6 +199,69 @@ async def get_agent_session(
         "checkins": checkins,
         "pending_checkins": pending,
     }
+
+
+# ------------------------------------------------------------------
+# Accountability check-ins
+# ------------------------------------------------------------------
+
+@router.get("/checkins/open")
+async def get_agent_open_checkins(request: Request) -> dict[str, Any]:
+    """List check-ins sent in the last 24 hours that have no answer yet."""
+
+    sent_after = datetime.now(WIB) - OPEN_CHECKIN_WINDOW
+    checkins = await _get_repo(request).get_open_checkins(
+        sent_after_ms=int(sent_after.timestamp() * 1000)
+    )
+
+    return {
+        "count": len(checkins),
+        "checkins": [
+            {
+                "checkin_id": c["id"],
+                "session_id": c["session_id"],
+                "task_title": c["task_title"],
+                "block_type": c["block_type"],
+                "planned_minutes": int(c["planned_duration_ms"]) // 60_000,
+                "focus_ended_at": datetime.fromtimestamp(
+                    c["due_at_ms"] / 1000, tz=WIB
+                ).isoformat(timespec="seconds"),
+            }
+            for c in checkins
+        ],
+    }
+
+
+@router.post("/checkins/{checkin_id}/answer")
+async def answer_agent_checkin(
+    checkin_id: str,
+    body: AgentCheckinAnswerIn,
+    request: Request,
+) -> dict[str, Any]:
+    """Store the user's answer to a check-in, preserving the original words."""
+
+    answer = body.answer.strip()
+    if not answer:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Answer cannot be empty.",
+        )
+
+    outcome, session_id = await _get_repo(request).answer_checkin(checkin_id, answer)
+
+    if outcome == "not_found":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Check-in not found.",
+        )
+    if outcome == "not_answerable":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Check-in was never sent or has expired.",
+        )
+
+    logger.info("Check-in answer %s: id=%s", outcome, checkin_id)
+    return {"status": outcome, "checkin_id": checkin_id, "session_id": session_id}
 
 
 # ------------------------------------------------------------------

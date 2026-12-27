@@ -44,6 +44,8 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 - Setelah reboot, `BootCompletedReceiver` menjadwalkan ulang alarm tanpa membuka app (logika di `BootRestorePlanner.kt`). `TimerEngine.restoreAlarms()` melakukan hal yang sama saat app dibuka. Deadline yang sudah lewat tidak dibunyikan.
 - Auto-sync berjalan saat app di foreground (langsung, lalu tiap 60 detik). Bridge melaporkan hasil per event: event tidak valid ditandai `rejected`, tetap tersimpan di outbox, dan hanya dikirim ulang lewat Sync Now. Error sementara menggagalkan batch supaya dicoba lagi.
 - Check-in yang lebih tua dari `CHECKIN_MAX_AGE_MINUTES` (default 120) menjadi `EXPIRED` dan tidak dikirim ke Telegram. Pengiriman hanya lewat `flush_unsent_checkins`.
+- Pesan Telegram masuk diterima Hermes, bukan FastAPI (`TELEGRAM_POLLING_ENABLED=false`; jangan dinyalakan, bot yang sama akan konflik). Balasan check-in disimpan lewat tool MCP `get_open_checkins` dan `answer_checkin`: otomatis bila jelas, bertanya bila ragu.
+- Error yang perlu dibaca Hermes harus memakai `ToolError` di `mcp_server/server.py`; exception lain disembunyikan SDK.
 - Transisi memakai deadline asli, bukan waktu app dibuka, dan harus idempotent.
 
 ## Keamanan data
@@ -87,7 +89,7 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 
 - Deep link `hexis://timer-alarm` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState. Handler `restore-timer` di `App.tsx` tidak punya pengirim lagi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
-- Balasan check-in di Telegram diterima Hermes, bukan FastAPI, sehingga tidak tersimpan di `session_checkins`.
+- Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool; belum diuji di chat asli.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
 - Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. **Reboot belum diuji** (uptime HP 6 hari); silent dan layar terkunci belum terkonfirmasi di log.
