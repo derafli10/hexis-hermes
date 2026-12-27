@@ -3,7 +3,7 @@
  * foreground and from Notifee's background handler, where no UI may exist.
  */
 
-import { EventType } from '@notifee/react-native';
+import notifee, { EventType } from '@notifee/react-native';
 import { dbService } from '../database/DatabaseService';
 import { cancelBreakEndAlarm } from './AlarmScheduler';
 import { NativeTimerState } from './NativeTimerState';
@@ -65,5 +65,20 @@ export async function handleTimerNotificationEvent(
     // Android may stop the process as soon as this handler returns.
     await timerEngine.settled();
     await timerNotificationsSettled();
+  }
+}
+
+/**
+ * Handle a button that started the app. Notifee sends no event in that case,
+ * so this must be called once during startup.
+ */
+export async function handleInitialTimerNotification(): Promise<void> {
+  try {
+    const initial = await notifee.getInitialNotification();
+    if (initial) {
+      await handleTimerNotificationEvent(EventType.ACTION_PRESS, initial);
+    }
+  } catch (error) {
+    console.error('[TimerNotificationActions] Initial notification failed:', error);
   }
 }

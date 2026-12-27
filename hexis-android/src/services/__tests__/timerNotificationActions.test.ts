@@ -3,11 +3,15 @@
  * is closed: the database is not open yet and native code may be ahead.
  */
 
+import notifee from '@notifee/react-native';
 import { dbService } from '../../database/DatabaseService';
 import { cancelBreakEndAlarm } from '../AlarmScheduler';
 import { NativeTimerState } from '../NativeTimerState';
 import { subscribeToTimer, timerEngine } from '../sharedTimer';
-import { handleTimerNotificationEvent } from '../timerNotificationActions';
+import {
+  handleInitialTimerNotification,
+  handleTimerNotificationEvent,
+} from '../timerNotificationActions';
 import { SessionData, TimerState } from '../TimerTypes';
 
 jest.mock('expo-sqlite', () =>
@@ -31,6 +35,7 @@ jest.mock('@notifee/react-native', () => ({
   default: {
     displayNotification: jest.fn(async () => undefined),
     cancelNotification: jest.fn(async () => undefined),
+    getInitialNotification: jest.fn(async () => null),
   },
   AndroidImportance: { LOW: 2, HIGH: 4 },
   AndroidCategory: { ALARM: 'alarm' },
@@ -130,6 +135,44 @@ describe('timer notification actions', () => {
 
     expect(dbService.isInitialized()).toBe(true);
     expect(await outboxTypes()).toEqual(['TIMER_INTERRUPTED']);
+  });
+
+  describe('when the button itself started the app', () => {
+    // Seen on the phone: XOS kills the app when it is swiped away. Notifee then
+    // sends no event and only offers the press as the initial notification.
+    const startedBy = (id: string, sessionId: string) =>
+      (notifee.getInitialNotification as jest.Mock).mockResolvedValueOnce({
+        pressAction: { id },
+        notification: { data: { sessionId } },
+      });
+
+    it('handles Cancel', async () => {
+      const { sessionId } = await start();
+      startedBy('cancel', sessionId);
+
+      await handleInitialTimerNotification();
+
+      expect(await outboxTypes()).toEqual(['TIMER_STARTED', 'TIMER_INTERRUPTED']);
+    });
+
+    it('keeps the session when the notification body was tapped', async () => {
+      const { sessionId } = await start();
+      startedBy('default', sessionId);
+
+      await handleInitialTimerNotification();
+
+      expect(timerEngine.getCurrentSession()?.state).toBe(TimerState.RUNNING_FOCUS);
+    });
+
+    it('keeps the session on a normal start or a Notifee error', async () => {
+      await start();
+      await handleInitialTimerNotification();
+
+      (notifee.getInitialNotification as jest.Mock).mockRejectedValueOnce(new Error('x'));
+      await handleInitialTimerNotification();
+
+      expect(timerEngine.getCurrentSession()?.state).toBe(TimerState.RUNNING_FOCUS);
+    });
   });
 
   it('ignores a button from an older session', async () => {

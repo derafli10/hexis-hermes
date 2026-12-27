@@ -34,7 +34,10 @@ import {
 import { getSettings, syncService } from './src/services';
 import { TimerEngine } from './src/services/TimerEngine';
 import { subscribeToTimer, timerEngine } from './src/services/sharedTimer';
-import { handleTimerNotificationEvent } from './src/services/timerNotificationActions';
+import {
+  handleInitialTimerNotification,
+  handleTimerNotificationEvent,
+} from './src/services/timerNotificationActions';
 import { updateTimerProgress } from './src/services/timerNotifications';
 
 import {
@@ -786,6 +789,9 @@ export default function App() {
             );
           }
         }
+
+        // Cancel or Skip Break may be what started the app.
+        await handleInitialTimerNotification();
 
         // Alarms may be gone after a reboot or force stop.
         await timerEngine.restoreAlarms();
