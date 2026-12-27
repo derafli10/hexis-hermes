@@ -52,6 +52,11 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        if (ScheduledFocusManager.isScheduleAlarm(alarmId)) {
+            ScheduledFocusManager.onAlarm(context, alarmId)
+            return
+        }
+
         val isFocusAlarm = alarmId.startsWith("focus_end_")
         val isBreakAlarm = alarmId.startsWith("break_end_")
 
@@ -273,6 +278,9 @@ class AlarmReceiver : BroadcastReceiver() {
         } else {
             "Great work. Time for a break."
         }
+
+        // Replaces the notification of a session that native code started.
+        ScheduledFocusNotifications.dismiss(context)
 
         showAlarmNotification(
             context = context,

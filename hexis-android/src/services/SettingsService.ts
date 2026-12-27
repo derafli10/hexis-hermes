@@ -25,6 +25,7 @@ export interface AppSettings extends HostConfig {
   breakRatio: string;
   graceWindowMin: number;
   onboardingComplete: boolean;
+  autoStartFromSchedule: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   breakRatio: '23/7',
   graceWindowMin: 15,
   onboardingComplete: false,
+  autoStartFromSchedule: true,
 };
 
 const settingsStorage = createMMKV({

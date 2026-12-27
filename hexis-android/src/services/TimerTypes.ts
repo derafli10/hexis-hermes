@@ -81,6 +81,31 @@ export interface SessionData {
   
   /** Unix timestamp (ms) when session was last updated */
   updatedAt: number;
+
+  /** Missing in sessions saved by older app versions. */
+  blockType?: 'LOCK_IN' | 'DEEP_LAB' | 'LIFE';
+
+  /** How the session started. Missing in sessions saved by older app versions. */
+  startSource?: StartSource;
+}
+
+/** manual: in the app. prompt: Jalankan on the notification. auto: no answer. */
+export type StartSource = 'manual' | 'prompt' | 'auto';
+
+/** A session started by ScheduledFocusManager.kt. */
+export interface NativeSession {
+  sessionId: string;
+  block: {
+    blockId: string;
+    taskTitle: string;
+    blockType: 'LOCK_IN' | 'DEEP_LAB';
+    logicalDay: string;
+    slotIndex: number;
+    breakMs: number;
+  };
+  startMs: number;
+  focusMs: number;
+  startSource: StartSource;
 }
 
 /**

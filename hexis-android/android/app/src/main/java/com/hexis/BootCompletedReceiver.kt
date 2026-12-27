@@ -6,7 +6,8 @@ import android.content.Intent
 import android.util.Log
 
 /**
- * Restores the timer alarm after a reboot, because Android drops all alarms.
+ * Restores the timer and schedule alarms after a reboot, because Android drops
+ * all alarms.
  *
  * Works from the SharedPreferences mirror without opening the app. JavaScript
  * replays missed transitions into MMKV and the outbox when the app is opened.
@@ -33,6 +34,12 @@ class BootCompletedReceiver : BroadcastReceiver() {
             return
         }
 
+        // The timer first, so a due block sees the session that is still running.
+        restoreTimer(context)
+        ScheduledFocusManager.restoreAfterBoot(context)
+    }
+
+    private fun restoreTimer(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val sessionId = prefs.getString(KEY_SESSION_ID, null)
 

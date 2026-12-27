@@ -6,7 +6,7 @@
 import notifee, { EventType } from '@notifee/react-native';
 import { dbService } from '../database/DatabaseService';
 import { cancelBreakEndAlarm } from './AlarmScheduler';
-import { NativeTimerState } from './NativeTimerState';
+import { catchUpWithNative } from './scheduledFocus';
 import { timerEngine } from './sharedTimer';
 import { syncTimerNotification, timerNotificationsSettled } from './timerNotifications';
 import { TimerState } from './TimerTypes';
@@ -34,12 +34,7 @@ export async function handleTimerNotificationEvent(
     await dbService.initialize();
 
     // Native code may have ended a phase while JavaScript was suspended.
-    if (NativeTimerState.isAvailable()) {
-      const nativeState = await NativeTimerState.loadTimerState();
-      if (nativeState) {
-        await timerEngine.reconcileNativeState(nativeState);
-      }
-    }
+    await catchUpWithNative();
 
     const session = timerEngine.getCurrentSession();
 

@@ -57,6 +57,7 @@ export interface OutboxEvent {
 export class DatabaseService {
   private db: SQLite.SQLiteDatabase | null = null;
   private initializing: Promise<void> | null = null;
+  private scheduleListeners = new Set<() => void>();
   private static instance: DatabaseService | null = null;
 
   private constructor() {}
@@ -149,6 +150,19 @@ export class DatabaseService {
     await db.withTransactionAsync(callback);
   }
 
+  /** Be told after blocks, or tasks shown in them, have changed. */
+  onScheduleChange(listener: () => void): () => void {
+    this.scheduleListeners.add(listener);
+    return () => {
+      this.scheduleListeners.delete(listener);
+    };
+  }
+
+  /** Call after changing blocks or tasks with SQL outside this class. */
+  notifyScheduleChanged(): void {
+    this.scheduleListeners.forEach((listener) => listener());
+  }
+
   // ==================== Task CRUD Operations ====================
 
   /**
@@ -212,6 +226,7 @@ export class DatabaseService {
         id
       );
     }
+    this.notifyScheduleChanged();
   }
 
   /**
@@ -221,6 +236,7 @@ export class DatabaseService {
   async deleteTask(id: string): Promise<void> {
     const db = this.getDb();
     await db.runAsync('DELETE FROM tasks WHERE id = ?', id);
+    this.notifyScheduleChanged();
   }
 
   /**
@@ -327,6 +343,7 @@ export class DatabaseService {
       });
     });
 
+    this.notifyScheduleChanged();
     return newBlock;
   }
 
@@ -398,6 +415,7 @@ export class DatabaseService {
         });
       }
     });
+    this.notifyScheduleChanged();
   }
 
   /**
@@ -410,6 +428,7 @@ export class DatabaseService {
       await db.runAsync('DELETE FROM schedule_blocks WHERE id = ?', id);
       await this.insertOutboxEventTx(db, 'BLOCK_DELETED', { id });
     });
+    this.notifyScheduleChanged();
   }
 
   /**
@@ -422,6 +441,27 @@ export class DatabaseService {
     return await db.getAllAsync<ScheduleBlock>(
       'SELECT * FROM schedule_blocks WHERE logical_day = ? ORDER BY slot_index ASC',
       logicalDay
+    );
+  }
+
+  /**
+   * Get focus blocks whose task is not done, from one logical day to another
+   */
+  async getOpenFocusBlocks(
+    fromDay: string,
+    toDay: string
+  ): Promise<(ScheduleBlock & { task_title: string | null })[]> {
+    const db = this.getDb();
+    return await db.getAllAsync<ScheduleBlock & { task_title: string | null }>(
+      `SELECT b.*, t.title AS task_title
+       FROM schedule_blocks b
+       LEFT JOIN tasks t ON b.task_id = t.id
+       WHERE b.logical_day BETWEEN ? AND ?
+         AND b.block_type != 'LIFE'
+         AND COALESCE(t.status, 'PENDING') != 'DONE'
+       ORDER BY b.logical_day, b.slot_index`,
+      fromDay,
+      toDay
     );
   }
 
@@ -447,6 +487,7 @@ export class DatabaseService {
   async deleteBlocksByDay(logicalDay: string): Promise<void> {
     const db = this.getDb();
     await db.runAsync('DELETE FROM schedule_blocks WHERE logical_day = ?', logicalDay);
+    this.notifyScheduleChanged();
   }
 
   // ==================== Outbox Event Operations ====================
@@ -455,13 +496,18 @@ export class DatabaseService {
    * Create a new outbox event
    * @param eventType Event type identifier
    * @param payload Event payload object (will be JSON stringified)
+   * @param id Pass a fixed ID for an event that must be stored only once
    * @returns Created outbox event
    */
-  async createOutboxEvent(eventType: string, payload: any): Promise<OutboxEvent> {
+  async createOutboxEvent(
+    eventType: string,
+    payload: any,
+    id: string = uuidv4()
+  ): Promise<OutboxEvent> {
     const db = this.getDb();
     const now = Date.now();
     const event: OutboxEvent = {
-      id: uuidv4(),
+      id,
       event_type: eventType,
       payload: JSON.stringify(payload),
       created_at: now,
@@ -469,7 +515,7 @@ export class DatabaseService {
     };
 
     await db.runAsync(
-      'INSERT INTO outbox_events (id, event_type, payload, created_at, synced_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO outbox_events (id, event_type, payload, created_at, synced_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
       event.id,
       event.event_type,
       event.payload,

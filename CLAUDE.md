@@ -47,6 +47,9 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 - Pesan Telegram masuk diterima Hermes, bukan FastAPI (`TELEGRAM_POLLING_ENABLED=false`; jangan dinyalakan, bot yang sama akan konflik). Balasan check-in disimpan lewat tool MCP `get_open_checkins` dan `answer_checkin`: otomatis bila hanya satu yang terbuka. Bila beberapa terbuka, tool menolak sampai pengguna menyebut sesinya, dan menolak bila judul atau jam yang disebut tidak cocok dengan `checkin_id`; aturan ini ditegakkan di kode karena model mengabaikan instruksi teks.
 - Error yang perlu dibaca Hermes harus memakai `ToolError` di `mcp_server/server.py`; exception lain disembunyikan SDK.
 - Hanya ada satu `TimerEngine` (`sharedTimer.ts`), di luar React, karena tombol notifikasi bisa berjalan tanpa UI. Layar memakai `subscribeToTimer`. Notifikasi progress hanya lewat `timerNotifications.ts` (antrean; keadaan terbaru yang menang), dan tombolnya lewat `timerNotificationActions.ts`.
+- Mulai fokus dari jadwal berjalan di Kotlin (`ScheduledFocusManager.kt`, aturan di `ScheduledFocusRules.kt`), supaya tetap jalan saat app tertutup. Saat jam blok tiba: pengingat, hitung mundur 1 menit, lalu mulai. Akhir blok tetap; telat hanya memotong Focus, Break selalu penuh. `focusCycle.ts` menerapkan aturan yang sama untuk mulai manual.
+- `scheduledFocus.ts` mengirim jadwal 7 hari ke native dan mengambil alih sesi yang dimulai native (`catchUpWithNative`). Kode yang mengubah blok atau tugas lewat SQL langsung harus memanggil `dbService.notifyScheduleChanged()`.
+- ID event timer di outbox adalah `<sessionId>:<jenis>`, sehingga pengulangan tidak menggandakan data.
 - Transisi memakai deadline asli, bukan waktu app dibuka, dan harus idempotent.
 
 ## Keamanan data
@@ -89,6 +92,7 @@ FastAPI otomatis berjalan saat login lewat scheduled task `Hexis-FastAPI` (port 
 
 Hapus butir yang sudah diperbaiki dan diverifikasi.
 
+- Mulai fokus dari jadwal belum diuji di HP.
 - Deep link `hexis://timer-alarm` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState. Handler `restore-timer` di `App.tsx` tidak punya pengirim lagi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.

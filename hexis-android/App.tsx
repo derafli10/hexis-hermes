@@ -33,6 +33,7 @@ import {
 
 import { getSettings, syncService } from './src/services';
 import { TimerEngine } from './src/services/TimerEngine';
+import { catchUpWithNative, startScheduledFocus } from './src/services/scheduledFocus';
 import { subscribeToTimer, timerEngine } from './src/services/sharedTimer';
 import {
   handleInitialTimerNotification,
@@ -69,7 +70,7 @@ import {
   SyncStatusBanner,
 } from './src/components';
 
-import { calculateLogicalDay } from './src/utils/logicalDay';
+import { calculateLogicalDay, getSlotStartTime } from './src/utils/logicalDay';
 
 function formatSlotTimeLabel(slotIndex: number): string {
   const hour = (Math.floor(slotIndex / 2) + 3) % 24;
@@ -208,12 +209,17 @@ function MainContent({
           payload.startImmediately &&
           payload.blockType !== 'LIFE'
         ) {
+          // Native code may just have started a session from the schedule.
+          await catchUpWithNative();
+
           const session = await timerEngine.startFocus(
             targetBlock.id,
             payload.taskTitle,
             payload.blockType,
             targetBlock.logical_day,
             targetBlock.slot_index,
+            getSlotStartTime(targetBlock.logical_day, targetBlock.slot_index) +
+              targetBlock.duration_ms,
           );
 
           onSessionChange(session);
@@ -730,6 +736,7 @@ export default function App() {
    */
   useEffect(() => {
     let mounted = true;
+    let stopScheduledFocus: (() => void) | undefined;
 
     async function bootstrap() {
       try {
@@ -775,16 +782,7 @@ export default function App() {
           dbService.isInitialized()
         ) {
           try {
-            const nativeState =
-              await NativeTimerState.loadTimerState();
-
-            if (nativeState) {
-              setRestoredState(nativeState);
-
-              await timerEngine.reconcileNativeState(
-                nativeState,
-              );
-            }
+            await catchUpWithNative();
           } catch (error) {
             console.error(
               '[App] Startup timer reconciliation failed:',
@@ -827,6 +825,7 @@ export default function App() {
         // Start after recovery, so replayed timer events are included.
         if (mounted && dbService.isInitialized()) {
           syncService.startAutoSync();
+          stopScheduledFocus = startScheduledFocus();
         }
       } catch (error) {
         console.error(
@@ -845,6 +844,7 @@ export default function App() {
     return () => {
       mounted = false;
       syncService.stopAutoSync();
+      stopScheduledFocus?.();
     };
   }, [refreshPermissions, timerEngine]);
 
@@ -870,14 +870,7 @@ export default function App() {
         void (async () => {
           try {
             if (Platform.OS === 'android') {
-              const nativeState =
-                await NativeTimerState.loadTimerState();
-
-              if (nativeState) {
-                await timerEngine.reconcileNativeState(
-                  nativeState,
-                );
-              }
+              await catchUpWithNative();
             }
 
             const current =

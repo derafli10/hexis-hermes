@@ -34,6 +34,7 @@ import {
   syncService,
   updateSettings,
 } from '../services';
+import { syncScheduledFocus } from '../services/scheduledFocus';
 import { useTheme } from '../theme';
 
 export interface SettingsProps {
@@ -83,6 +84,12 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
   const persistField = useCallback((updates: Partial<AppSettings>) => {
     const next = updateSettings(updates);
     setForm(next);
+
+    if ('autoStartFromSchedule' in updates || 'defaultFocusMin' in updates) {
+      void syncScheduledFocus().catch((error) => {
+        console.error('[Settings] Failed to update the schedule:', error);
+      });
+    }
   }, []);
 
   const handleSaveConnection = useCallback(() => {
@@ -221,6 +228,7 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
                   });
                 }
                 const next = resetSettings();
+                dbService.notifyScheduleChanged();
                 setForm(next);
                 setFocusMinText(String(next.defaultFocusMin));
                 setGraceMinText(String(next.graceWindowMin));
@@ -420,6 +428,23 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
             <Switch
               value={form.notificationsEnabled}
               onValueChange={(v) => persistField({ notificationsEnabled: v })}
+            />
+          </View>
+
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1, marginRight: 12 }}>
+              <Text style={{ color: tokens.colors.textPrimary, fontSize: 15 }}>
+                Mulai fokus dari jadwal
+              </Text>
+              <Text style={{ color: tokens.colors.textSecondary, fontSize: 13, marginTop: 2 }}>
+                Saat jam blok tiba, kamu ditanya dulu. Tanpa jawaban, fokus mulai
+                setelah 1 menit.
+              </Text>
+            </View>
+            <Switch
+              testID="auto-start-switch"
+              value={form.autoStartFromSchedule}
+              onValueChange={(v) => persistField({ autoStartFromSchedule: v })}
             />
           </View>
 

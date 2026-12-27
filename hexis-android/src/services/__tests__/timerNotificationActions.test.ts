@@ -54,7 +54,7 @@ jest.mock('../NativeTimerState', () => ({
     isAvailable: () => true,
     loadTimerState: jest.fn(async () => null),
     saveTimerState: jest.fn(async () => true),
-    clearTimerState: jest.fn(async () => true),
+    clearTimerStateIfSession: jest.fn(async () => true),
   },
 }));
 

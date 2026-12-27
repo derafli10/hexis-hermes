@@ -26,22 +26,7 @@ object TimerAlarmScheduler {
                 Context.ALARM_SERVICE
             ) as AlarmManager
 
-            val intent = Intent(
-                context,
-                AlarmReceiver::class.java
-            ).apply {
-                action = AlarmReceiver.ACTION_TIMER_ALARM
-                putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
-                putExtra(AlarmReceiver.EXTRA_TRIGGER_AT_MS, triggerAtMs)
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                alarmId.hashCode(),
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-            )
+            val pendingIntent = pendingIntent(context, alarmId, triggerAtMs)
 
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -81,5 +66,29 @@ object TimerAlarmScheduler {
             )
             false
         }
+    }
+
+    fun cancel(context: Context, alarmId: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(pendingIntent(context, alarmId, 0L))
+    }
+
+    private fun pendingIntent(
+        context: Context,
+        alarmId: String,
+        triggerAtMs: Long
+    ): PendingIntent {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_TIMER_ALARM
+            putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmReceiver.EXTRA_TRIGGER_AT_MS, triggerAtMs)
+        }
+
+        return PendingIntent.getBroadcast(
+            context,
+            alarmId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 }

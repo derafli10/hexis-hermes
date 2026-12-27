@@ -114,6 +114,8 @@ export async function shiftBlocksForward(
     }
   });
 
+  dbService.notifyScheduleChanged();
+
   return {
     shiftedCount: updatedBlocks.length,
     blocks: updatedBlocks,
@@ -222,6 +224,8 @@ export async function duplicateLastNonEmptyDay(
       );
     }
   });
+
+  dbService.notifyScheduleChanged();
 
   return {
     duplicatedCount: clonedBlocks.length,

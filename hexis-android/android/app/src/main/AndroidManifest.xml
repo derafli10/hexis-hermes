@@ -36,6 +36,9 @@
       </intent-filter>
     </receiver>
     
+    <!-- ScheduledFocusReceiver: Handles the buttons of the scheduled focus prompt -->
+    <receiver android:name=".ScheduledFocusReceiver" android:enabled="true" android:exported="false"/>
+
     <!-- AlarmReceiver: Handles exact alarm events for timer transitions -->
     <receiver android:name=".AlarmReceiver" android:enabled="true" android:exported="false">
       <intent-filter>

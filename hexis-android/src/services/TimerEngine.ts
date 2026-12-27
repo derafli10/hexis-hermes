@@ -9,14 +9,8 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { getSettings } from './SettingsService';
-import {
-  TimerState,
-  SessionData,
-  LOCK_IN_PRESET,
-  DEEP_LAB_PRESET,
-  TimerCyclePreset,
-} from './TimerTypes';
+import { focusUntilBlockEnd, getFocusCycle } from './focusCycle';
+import { NativeSession, TimerState, SessionData } from './TimerTypes';
 import {
   saveTimerState,
   loadTimerState,
@@ -37,6 +31,7 @@ import {
   TimerState as NativeTimerStateData,
 } from './NativeTimerState';
 import { dbService } from '../database/DatabaseService';
+import { getSlotStartTime } from '../utils/logicalDay';
 
 export type BlockType = 'LOCK_IN' | 'DEEP_LAB' | 'LIFE';
 export type TimerEventCallback = (session: SessionData) => void;
@@ -84,13 +79,17 @@ export class TimerEngine {
    * - Previous session is IDLE and still within its grace window.
    *
    * Starting a new session always generates a new UUID.
+   *
+   * Pass blockEndMs for a planned block. Starting late within the block then
+   * shortens the focus, so that the break still fits before the block ends.
    */
   async startFocus(
     blockId: string,
     taskTitle: string,
     blockType: BlockType,
     logicalDay: string,
-    slotIndex: number
+    slotIndex: number,
+    blockEndMs?: number
   ): Promise<SessionData> {
     try {
       this.validateBlockId(blockId);
@@ -99,21 +98,24 @@ export class TimerEngine {
 
       const previousSession = this.checkNoActiveSession();
 
-      const preset = this.getPresetForBlockType(blockType);
-      const { defaultFocusMin } = getSettings();
-
-      const focusDurationMs =
-        blockType === 'LOCK_IN'
-          ? Math.max(1, defaultFocusMin) * 60 * 1000
-          : preset.focusDurationMs;
-
-      // For short LOCK_IN test sessions, use a 1-minute break.
-      const breakDurationMs =
-        blockType === 'LOCK_IN' && defaultFocusMin < 5
-          ? 60 * 1000
-          : preset.breakDurationMs;
-
       const now = Date.now();
+      const cycle = getFocusCycle(blockType);
+      const { breakDurationMs } = cycle;
+      let { focusDurationMs } = cycle;
+
+      if (
+        blockEndMs !== undefined &&
+        now >= getSlotStartTime(logicalDay, slotIndex) &&
+        now < blockEndMs
+      ) {
+        const remaining = focusUntilBlockEnd(cycle, now, blockEndMs);
+        if (remaining === null) {
+          throw new Error(
+            'Sisa waktu blok ini terlalu sedikit untuk fokus. Geser bloknya untuk memulai sesi penuh.'
+          );
+        }
+        focusDurationMs = remaining;
+      }
 
       const session: SessionData = {
         sessionId: uuidv4(),
@@ -129,6 +131,8 @@ export class TimerEngine {
         slotIndex,
         createdAt: now,
         updatedAt: now,
+        blockType,
+        startSource: 'manual',
       };
 
       // Stop the previous IDLE session's watchdog before replacing its
@@ -161,7 +165,7 @@ export class TimerEngine {
 
       saveTimerState(session);
       this.syncNativeState(session);
-      this.emitOutboxEvent('TIMER_STARTED', session, blockType);
+      this.emitOutboxEvent('TIMER_STARTED', session);
 
       // Use the actual session duration, including any Settings override.
       const focusEndTime = now + session.focusDurationMs;
@@ -391,7 +395,7 @@ export class TimerEngine {
       this.config.onStateChange?.(updated);
 
       clearTimerState();
-      this.clearNativeState();
+      this.clearNativeState(session.sessionId);
     } catch (error) {
       this.handleError(error as Error);
       throw error;
@@ -534,6 +538,98 @@ export class TimerEngine {
   }
 
   /**
+   * Take over sessions that native code started from the schedule, oldest first.
+   *
+   * Sessions that are over only leave their events. The native state is not
+   * written here, because it already belongs to the newest session.
+   * Safe to repeat: every event has a fixed ID.
+   */
+  adoptNativeSessions(sessions: NativeSession[]): void {
+    const now = Date.now();
+
+    sessions.forEach((native, index) => {
+      const session: SessionData = {
+        sessionId: native.sessionId,
+        blockId: native.block.blockId,
+        taskTitle: native.block.taskTitle,
+        state: TimerState.RUNNING_FOCUS,
+        focusDurationMs: native.focusMs,
+        breakDurationMs: native.block.breakMs,
+        startTimeMs: native.startMs,
+        breakStartTimeMs: null,
+        idleStartTimeMs: null,
+        logicalDay: native.block.logicalDay,
+        slotIndex: native.block.slotIndex,
+        createdAt: native.startMs,
+        updatedAt: native.startMs,
+        blockType: native.block.blockType,
+        startSource: native.startSource,
+      };
+
+      const current = loadTimerState();
+      this.emitOutboxEvent('TIMER_STARTED', session);
+
+      if (current?.sessionId === session.sessionId) {
+        return;
+      }
+
+      if (current) {
+        // Native code only starts a session after the previous one has ended.
+        this.cancelGraceWatchdog();
+        this.emitRemainingEvents(current);
+        clearTimerState();
+      }
+
+      const focusEnd = native.startMs + native.focusMs;
+      const isRunning =
+        index === sessions.length - 1 && now < focusEnd + native.block.breakMs;
+
+      if (!isRunning) {
+        this.emitRemainingEvents(session);
+        return;
+      }
+
+      if (now >= focusEnd) {
+        session.state = TimerState.RUNNING_BREAK;
+        session.breakStartTimeMs = focusEnd;
+        this.emitOutboxEvent('TIMER_FOCUS_END', session);
+      }
+
+      saveTimerState(session);
+      this.config.onStateChange?.(session);
+    });
+  }
+
+  /** Store the events of a session that ran to its end, with its original times. */
+  private emitRemainingEvents(session: SessionData): void {
+    let latest = session;
+
+    if (latest.state === TimerState.RUNNING_FOCUS) {
+      latest = {
+        ...latest,
+        state: TimerState.RUNNING_BREAK,
+        breakStartTimeMs:
+          (latest.startTimeMs ?? latest.createdAt) + latest.focusDurationMs,
+      };
+      this.emitOutboxEvent('TIMER_FOCUS_END', latest);
+    }
+
+    if (latest.state === TimerState.RUNNING_BREAK) {
+      latest = {
+        ...latest,
+        state: TimerState.IDLE,
+        idleStartTimeMs:
+          (latest.breakStartTimeMs ?? latest.updatedAt) + latest.breakDurationMs,
+      };
+      this.emitOutboxEvent('TIMER_BREAK_END', latest);
+    }
+
+    if (latest.state === TimerState.IDLE) {
+      this.emitOutboxEvent('TIMER_COMPLETED', latest);
+    }
+  }
+
+  /**
    * Check whether an active session exists.
    *
    * IDLE is considered active only while its grace window is valid.
@@ -638,7 +734,9 @@ export class TimerEngine {
     }
 
     clearTimerState();
-    this.clearNativeState();
+    if (session) {
+      this.clearNativeState(session.sessionId);
+    }
   }
 
   /**
@@ -712,7 +810,7 @@ export class TimerEngine {
    * This operation is queued after preceding native writes, so an older
    * save operation cannot recreate a session after it has been cleared.
    */
-  private clearNativeState(): void {
+  private clearNativeState(sessionId: string): void {
     try {
       if (!NativeTimerState.isAvailable()) {
         return;
@@ -721,7 +819,8 @@ export class TimerEngine {
       this.nativeStateQueue = this.nativeStateQueue
         .catch(() => undefined)
         .then(async () => {
-          await NativeTimerState.clearTimerState();
+          // Native code may already have started the next session.
+          await NativeTimerState.clearTimerStateIfSession(sessionId);
         })
         .catch((error) => {
           console.warn(
@@ -792,24 +891,6 @@ export class TimerEngine {
     );
   }
 
-  private getPresetForBlockType(
-    blockType: BlockType
-  ): TimerCyclePreset {
-    switch (blockType) {
-      case 'LOCK_IN':
-        return LOCK_IN_PRESET;
-
-      case 'DEEP_LAB':
-        return DEEP_LAB_PRESET;
-
-      case 'LIFE':
-        throw new Error('LIFE blocks do not have timer cycles');
-
-      default:
-        throw new Error(`Unknown block type: ${blockType}`);
-    }
-  }
-
   /**
    * Start the shared grace watchdog.
    *
@@ -876,7 +957,7 @@ export class TimerEngine {
     this.config.onStateChange?.(session);
 
     clearTimerState();
-    this.clearNativeState();
+    this.clearNativeState(session.sessionId);
   }
 
   /**
@@ -887,8 +968,7 @@ export class TimerEngine {
    */
   private emitOutboxEvent(
     eventType: string,
-    session: SessionData,
-    blockType?: BlockType
+    session: SessionData
   ): void {
     try {
       if (!dbService.isInitialized()) {
@@ -899,7 +979,7 @@ export class TimerEngine {
       }
 
       const resolvedBlockType =
-        blockType ??
+        session.blockType ??
         (session.focusDurationMs >= 45 * 60_000
           ? 'DEEP_LAB'
           : 'LOCK_IN');
@@ -918,7 +998,8 @@ export class TimerEngine {
           actual_end_ms:
             session.breakStartTimeMs ?? session.updatedAt,
           actual_break_end_ms: session.idleStartTimeMs,
-        })
+          start_source: session.startSource,
+        }, `${session.sessionId}:${eventType}`)
         .catch((error) => {
           console.warn(
             `[TimerEngine] Failed to emit outbox event ${eventType}:`,
