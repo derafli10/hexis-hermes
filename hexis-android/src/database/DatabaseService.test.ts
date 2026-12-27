@@ -5,6 +5,7 @@
  * Only the expo-sqlite native binding is replaced.
  */
 
+import { openDatabaseAsync } from 'expo-sqlite';
 import { dbService } from './DatabaseService';
 
 jest.mock('expo-sqlite', () =>
@@ -33,6 +34,31 @@ describe('DatabaseService', () => {
 
   afterEach(async () => {
     await dbService.close();
+    jest.clearAllMocks();
+  });
+
+  it('opens one connection when initialized twice at the same time', async () => {
+    await dbService.close();
+    jest.clearAllMocks();
+
+    await Promise.all([dbService.initialize(), dbService.initialize()]);
+    const connection = dbService.getConnection();
+    await dbService.initialize();
+
+    expect(dbService.getConnection()).toBe(connection);
+    expect(openDatabaseAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not ready while tables are still being created', async () => {
+    await dbService.close();
+
+    const pending = dbService.initialize();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(dbService.isInitialized()).toBe(false);
+
+    await pending;
+    expect(dbService.isInitialized()).toBe(true);
   });
 
   it('creates, updates and deletes tasks', async () => {

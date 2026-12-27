@@ -68,6 +68,9 @@ export class TimerEngine {
    */
   private nativeStateQueue: Promise<void> = Promise.resolve();
 
+  /** Outbox writes that have been started. See settled(). */
+  private outboxWrites: Promise<unknown> = Promise.resolve();
+
   constructor(config: TimerEngineConfig = {}) {
     this.config = config;
   }
@@ -393,6 +396,14 @@ export class TimerEngine {
       this.handleError(error as Error);
       throw error;
     }
+  }
+
+  /**
+   * Resolves once pending outbox and native state writes are done.
+   */
+  async settled(): Promise<void> {
+    await this.outboxWrites;
+    await this.nativeStateQueue;
   }
 
   /**
@@ -893,7 +904,7 @@ export class TimerEngine {
           ? 'DEEP_LAB'
           : 'LOCK_IN');
 
-      void dbService
+      const write = dbService
         .createOutboxEvent(eventType, {
           session_id: session.sessionId,
           block_id: session.blockId,
@@ -914,6 +925,8 @@ export class TimerEngine {
             error
           );
         });
+
+      this.outboxWrites = Promise.all([this.outboxWrites, write]);
     } catch (error) {
       console.warn(
         `[TimerEngine] Error preparing outbox event ${eventType}:`,

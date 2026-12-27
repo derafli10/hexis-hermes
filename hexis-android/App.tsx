@@ -13,7 +13,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { EventType } from '@notifee/react-native';
 
 import { ThemeProvider, useTheme, loadFonts } from './src/theme';
 
@@ -33,7 +32,10 @@ import {
 } from './src/screens';
 
 import { getSettings, syncService } from './src/services';
-import { BlockType, TimerEngine } from './src/services/TimerEngine';
+import { TimerEngine } from './src/services/TimerEngine';
+import { subscribeToTimer, timerEngine } from './src/services/sharedTimer';
+import { handleTimerNotificationEvent } from './src/services/timerNotificationActions';
+import { updateTimerProgress } from './src/services/timerNotifications';
 
 import {
   SessionData,
@@ -46,18 +48,9 @@ import {
 } from './src/services/NativeTimerState';
 
 import {
-  cancelNotification,
   initializeNotifications,
   registerNotificationEventHandler,
-  showBreakNotification,
-  showFocusNotification,
-  updateBreakNotification,
-  updateFocusNotification,
 } from './src/services/NotificationService';
-
-import {
-  cancelBreakEndAlarm,
-} from './src/services/AlarmScheduler';
 
 import {
   checkAllPermissions,
@@ -317,22 +310,7 @@ function MainContent({
 
       lastNotifUpdateRef.current = now;
 
-      if (activeSession.state === TimerState.RUNNING_FOCUS) {
-        void updateFocusNotification(
-          activeSession.sessionId,
-          activeSession.taskTitle,
-          remainingMs,
-          activeSession.focusDurationMs,
-        );
-      } else if (
-        activeSession.state === TimerState.RUNNING_BREAK
-      ) {
-        void updateBreakNotification(
-          activeSession.sessionId,
-          remainingMs,
-          activeSession.breakDurationMs,
-        );
-      }
+      updateTimerProgress(activeSession, remainingMs);
     },
     [activeSession],
   );
@@ -495,84 +473,8 @@ export default function App() {
 
   const [promptDismissed, setPromptDismissed] = useState(false);
 
-  const timerEngineRef = useRef<TimerEngine | null>(null);
-
-  if (!timerEngineRef.current) {
-    timerEngineRef.current = new TimerEngine({
-      /**
-       * IMPORTANT:
-       * Do not play any chime here.
-       *
-       * Native AlarmReceiver is the single source of alarm audio.
-       */
-
-      onStateChange: (session: SessionData) => {
-        setActiveSession(session);
-
-        if (session.state === TimerState.RUNNING_FOCUS) {
-          // Silent Focus progress notification.
-          void showFocusNotification(
-            session.sessionId,
-            session.taskTitle,
-            session.focusDurationMs,
-          ).catch((error) => {
-            console.error(
-              '[App] Failed to show Focus notification:',
-              error,
-            );
-          });
-        } else if (
-          session.state === TimerState.RUNNING_BREAK
-        ) {
-          void (async () => {
-            // Remove only the previous Focus progress notification.
-            await cancelNotification('focus');
-
-            // Display silent Break progress notification.
-            await showBreakNotification(
-              session.sessionId,
-              session.breakDurationMs,
-            );
-          })().catch((error) => {
-            console.error(
-              '[App] Failed to show Break notification:',
-              error,
-            );
-          });
-        } else if (session.state === TimerState.IDLE) {
-          // Remove progress notifications only.
-          // Never cancel the native alarm notification here.
-          void Promise.all([
-            cancelNotification('focus'),
-            cancelNotification('break'),
-          ]).catch((error) => {
-            console.error(
-              '[App] Failed to clean up progress notifications:',
-              error,
-            );
-          });
-        } else if (
-          session.state === TimerState.INTERRUPTED
-        ) {
-          void Promise.all([
-            cancelNotification('focus'),
-            cancelNotification('break'),
-          ]).catch((error) => {
-            console.error(
-              '[App] Failed to clean up interrupted session notifications:',
-              error,
-            );
-          });
-        }
-      },
-
-      onError: (error) => {
-        console.error('[TimerEngine] Error:', error);
-      },
-    });
-  }
-
-  const timerEngine = timerEngineRef.current;
+  // Subscribe before bootstrap, so no state change is missed.
+  useEffect(() => subscribeToTimer(setActiveSession), []);
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -1009,66 +911,15 @@ export default function App() {
    */
   useEffect(() => {
     const unsubscribe = registerNotificationEventHandler(
-      (_type: EventType, detail: any) => {
-        if (detail?.pressAction?.id === 'cancel') {
-          void timerEngine.cancel()
-            .then(() => {
-              setActiveSession(null);
-            })
-            .catch((error) => {
-              console.error(
-                '[App] Failed to cancel timer:',
-                error,
-              );
-            });
-        } else if (
-          detail?.pressAction?.id === 'skip_break'
-        ) {
-          const current = timerEngine.getCurrentSession();
-
-          if (
-            !current ||
-            current.state !== TimerState.RUNNING_BREAK
-          ) {
-            return;
-          }
-
-          void (async () => {
-            try {
-              // Cancel the pending native Break alarm first.
-              await cancelBreakEndAlarm(
-                current.sessionId,
-              );
-            } catch (error) {
-              console.warn(
-                '[App] Failed to cancel Break alarm during skip:',
-                error,
-              );
-            }
-
-            const latest =
-              timerEngine.getCurrentSession();
-
-            if (
-              latest?.sessionId !== current.sessionId ||
-              latest.state !== TimerState.RUNNING_BREAK
-            ) {
-              return;
-            }
-
-            const updated =
-              timerEngine.transitionToIdle(Date.now());
-
-            setActiveSession(updated);
-          })();
-        }
+      (type, detail) => {
+        void handleTimerNotificationEvent(type, detail);
       },
     );
 
     return () => {
       unsubscribe();
     };
-  }, [timerEngine]);
+  }, []);
 
   /**
    * Handle boot and timer alarm deep links.

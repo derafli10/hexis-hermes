@@ -6,7 +6,7 @@ export function createInMemorySqlite() {
   const { DatabaseSync } = require('node:sqlite');
 
   return {
-    openDatabaseAsync: async () => {
+    openDatabaseAsync: jest.fn(async () => {
       const db = new DatabaseSync(':memory:');
 
       return {
@@ -29,6 +29,6 @@ export function createInMemorySqlite() {
         },
         closeAsync: async () => db.close(),
       };
-    },
+    }),
   };
 }

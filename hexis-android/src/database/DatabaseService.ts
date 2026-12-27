@@ -56,6 +56,7 @@ export interface OutboxEvent {
  */
 export class DatabaseService {
   private db: SQLite.SQLiteDatabase | null = null;
+  private initializing: Promise<void> | null = null;
   private static instance: DatabaseService | null = null;
 
   private constructor() {}
@@ -72,36 +73,46 @@ export class DatabaseService {
 
   /**
    * Initialize the database and create tables
-   * Call this once at app startup
+   * Safe to call more than once, also while an earlier call is still running
    */
   async initialize(): Promise<void> {
     if (this.db) {
       return; // Already initialized
     }
 
-    this.db = await SQLite.openDatabaseAsync('hexis.db');
+    this.initializing ??= this.open().finally(() => {
+      this.initializing = null;
+    });
+    await this.initializing;
+  }
+
+  private async open(): Promise<void> {
+    const db = await SQLite.openDatabaseAsync('hexis.db');
 
     // Execute all schema statements
     for (const statement of SCHEMA_STATEMENTS) {
-      await this.db.execAsync(statement);
+      await db.execAsync(statement);
     }
 
     // Enable WAL mode for better performance
-    await this.db.execAsync('PRAGMA journal_mode = WAL');
+    await db.execAsync('PRAGMA journal_mode = WAL');
     
     // Enable foreign keys
-    await this.db.execAsync('PRAGMA foreign_keys = ON');
+    await db.execAsync('PRAGMA foreign_keys = ON');
 
     // Safe migration: ensure block_type column exists on schedule_blocks
-    const columns = await this.db.getAllAsync<{ name: string }>(
+    const columns = await db.getAllAsync<{ name: string }>(
       'PRAGMA table_info(schedule_blocks)'
     );
     const hasBlockType = columns.some((col) => col.name === 'block_type');
     if (!hasBlockType) {
-      await this.db.execAsync(
+      await db.execAsync(
         "ALTER TABLE schedule_blocks ADD COLUMN block_type TEXT NOT NULL DEFAULT 'LOCK_IN'"
       );
     }
+
+    // Only now is the database ready for other callers.
+    this.db = db;
   }
 
   /**

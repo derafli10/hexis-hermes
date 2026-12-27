@@ -46,6 +46,7 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 - Check-in yang lebih tua dari `CHECKIN_MAX_AGE_MINUTES` (default 120) menjadi `EXPIRED` dan tidak dikirim ke Telegram. Pengiriman hanya lewat `flush_unsent_checkins`.
 - Pesan Telegram masuk diterima Hermes, bukan FastAPI (`TELEGRAM_POLLING_ENABLED=false`; jangan dinyalakan, bot yang sama akan konflik). Balasan check-in disimpan lewat tool MCP `get_open_checkins` dan `answer_checkin`: otomatis bila hanya satu yang terbuka. Bila beberapa terbuka, tool menolak sampai pengguna menyebut sesinya, dan menolak bila judul atau jam yang disebut tidak cocok dengan `checkin_id`; aturan ini ditegakkan di kode karena model mengabaikan instruksi teks.
 - Error yang perlu dibaca Hermes harus memakai `ToolError` di `mcp_server/server.py`; exception lain disembunyikan SDK.
+- Hanya ada satu `TimerEngine` (`sharedTimer.ts`), di luar React, karena tombol notifikasi bisa berjalan tanpa UI. Layar memakai `subscribeToTimer`. Notifikasi progress hanya lewat `timerNotifications.ts` (antrean; keadaan terbaru yang menang), dan tombolnya lewat `timerNotificationActions.ts`.
 - Transisi memakai deadline asli, bukan waktu app dibuka, dan harus idempotent.
 
 ## Keamanan data
@@ -91,9 +92,9 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Deep link `hexis://timer-alarm` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState. Handler `restore-timer` di `App.tsx` tidak punya pengirim lagi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.
-- Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
+- Tombol Cancel/Skip Break di background belum diuji di HP.
+- Notifikasi "Focus Mode Active" tidak berganti saat Focus habis dan app di background, karena `AlarmReceiver` tidak menyentuh notifikasi progress; baru berganti saat app dibuka.
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
 - Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. Silent dan layar terkunci belum terkonfirmasi di log.
 - Alarm yang jatuh dalam sekitar 15 menit pertama setelah reboot terlewat. XOS memanggil app pihak ketiga bergiliran, satu per 10 detik mulai sekitar 10 menit setelah boot; pada uji 2026-12-27 `BootCompletedReceiver` baru jalan 14,5 menit setelah boot. Receiver tidak diblokir, dan sesi tetap tercatat benar saat app dibuka. Ide yang belum diuji: ikut mendengarkan `MEDIA_MOUNTED`, yang membangunkan WhatsApp kurang dari satu menit setelah kunci dibuka.
-- Notifikasi "Break Time" bisa tertinggal saat app dibuka setelah Focus dan Break sama-sama lewat: di `onStateChange` (`App.tsx`), notifikasi Break ditampilkan setelah perintah penghapusannya.
 - `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.
