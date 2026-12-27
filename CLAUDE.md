@@ -34,7 +34,7 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 - Channel `hexis_timer_chime_v2`: dibuat hanya di `TimerAlarmChannel.kt` (`USAGE_ALARM`), ID-nya dipakai juga di `NotificationService.ts`. Suara dirujuk lewat nama (`raw/alarm_chime`), bukan `R.raw`, karena nomor resource bisa berubah antar build. Jangan membuatnya lewat Notifee, karena Notifee selalu memakai volume notifikasi. Perubahan suara atau audio usage butuh channel ID baru yang belum pernah dipakai; cek dulu channel di HP dengan `adb shell dumpsys notification`.
 - Channel progress `hexis_timer_progress_v1` harus `LOW` tanpa `sound`; `sound: ''` justru memakai suara notifikasi bawaan.
 - Event timer: `TimerEngine.emitOutboxEvent`, `app/routes/events.py`, `QuotaService.ts`.
-- Logical day mulai 03:00 WIB: `src/utils/logicalDay.ts`, `telegram_router.py`.
+- Logical day mulai 03:00 WIB: `src/utils/logicalDay.ts` dan `hermes-bridge/app/logical_day.py` (dipakai Telegram, API agent, dan jurnal).
 
 ## Keputusan arsitektur
 
@@ -95,7 +95,6 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Tombol notifikasi terverifikasi lewat log HP dan bridge (2026-12-27): Cancel dan Skip Break saat app di background, serta Cancel saat app tertutup (dua kali). Belum diuji: Skip Break saat app tertutup, dan mengetuk badan notifikasi saat app tertutup (sesi harus tetap berjalan).
 - Banner sync gagal terverifikasi di HP (2026-12-27): pengguna melihatnya saat data tertahan 22 menit, dan data masuk setelah koneksi pulih. Varian token ditolak dan error bridge baru diuji lewat test otomatis.
 - Notifikasi "Focus Mode Active" tidak berganti saat Focus habis dan app di background, karena `AlarmReceiver` tidak menyentuh notifikasi progress; baru berganti saat app dibuka.
-- Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
 - Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. Silent dan layar terkunci belum terkonfirmasi di log.
 - Alarm yang jatuh dalam sekitar 15 menit pertama setelah reboot terlewat. XOS memanggil app pihak ketiga bergiliran, satu per 10 detik mulai sekitar 10 menit setelah boot; pada uji 2026-12-27 `BootCompletedReceiver` baru jalan 14,5 menit setelah boot. Receiver tidak diblokir, dan sesi tetap tercatat benar saat app dibuka. Ide yang belum diuji: ikut mendengarkan `MEDIA_MOUNTED`, yang membangunkan WhatsApp kurang dari satu menit setelah kunci dibuka.
 - `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.

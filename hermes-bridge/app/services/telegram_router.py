@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -19,6 +19,7 @@ from telegram.ext import (
 )
 
 from app.config import BASE_DIR, settings
+from app.logical_day import DAY_START, WIB, logical_day_of
 from app.services.database import DEFAULT_DAILY_QUOTA, DatabaseRepository, db_repo
 from app.services.lookahead import lookahead_contiguous_sessions
 from app.services.ollama_client import OllamaClient, ollama_client
@@ -27,17 +28,13 @@ from app.services.whisper_transcriber import WhisperTranscriber
 
 logger = logging.getLogger(__name__)
 
-WIB = timezone(timedelta(hours=7))
-
 
 def get_wib_logical_day_and_slot(now_utc: datetime | None = None) -> tuple[str, int]:
     """Return (logical_day YYYY-MM-DD, slot_index 0-47) using 03:00 WIB cutoff."""
     utc_dt = now_utc or datetime.now(timezone.utc)
-    wib_dt = utc_dt.astimezone(WIB)
-    shifted = wib_dt - timedelta(hours=3)
-    logical_day = shifted.date().isoformat()
+    shifted = utc_dt.astimezone(WIB) - DAY_START
     slot_index = shifted.hour * 2 + (1 if shifted.minute >= 30 else 0)
-    return logical_day, slot_index
+    return logical_day_of(utc_dt), slot_index
 
 
 def format_slot_time_wib(slot_index: int) -> str:

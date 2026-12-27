@@ -5,7 +5,7 @@ import logging
 import os
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -56,7 +56,6 @@ API_HEADERS = {
     "X-Hexis-Agent-Token": AGENT_TOKEN,
 }
 
-WIB = timezone(timedelta(hours=7))
 MAX_LIMIT = 200
 
 mcp = MCPServer("Hexis Productivity")
@@ -92,10 +91,9 @@ def _validate_pagination(limit: int, offset: int) -> None:
         raise ToolError("offset cannot be negative.")
 
 
-def _event_timestamp_ms(occurred_at: str, logical_day: str) -> int:
+def _event_timestamp_ms(occurred_at: str) -> int:
     """
     Convert a timezone-aware ISO 8601 timestamp to Unix milliseconds.
-    Confirm its calendar date against the Asia/Jakarta logical day.
     """
     try:
         normalized = occurred_at.strip().replace("Z", "+00:00")
@@ -109,14 +107,6 @@ def _event_timestamp_ms(occurred_at: str, logical_day: str) -> int:
 
     if event_time.tzinfo is None or event_time.utcoffset() is None:
         raise ToolError("occurred_at must include an explicit timezone.")
-
-    actual_logical_day = event_time.astimezone(WIB).date().isoformat()
-
-    if actual_logical_day != logical_day:
-        raise ToolError(
-            f"The timestamp corresponds to {actual_logical_day} "
-            f"in Asia/Jakarta, not {logical_day}."
-        )
 
     utc_time = event_time.astimezone(timezone.utc)
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -196,7 +186,8 @@ async def get_day_overview(logical_day: str) -> str:
     Read one day's schedule, focus sessions, progress, daily rollup,
     and accountability check-ins.
 
-    Use YYYY-MM-DD for logical_day. The date follows Asia/Jakarta.
+    Use YYYY-MM-DD for logical_day. A day runs from 03:00 to 02:59 WIB, so
+    between midnight and 03:00 "today" is still the previous date.
     This tool does not modify productivity data.
     """
     _validate_logical_day(logical_day)
@@ -382,7 +373,8 @@ async def get_journals(
     """
     Read journal entries for a day.
 
-    If logical_day is omitted, the API uses the current Asia/Jakarta day.
+    If logical_day is omitted, the API uses the current day. A day runs from
+    03:00 to 02:59 WIB.
     Supports pagination through limit and offset.
     This is a read-only operation.
     """
@@ -414,7 +406,7 @@ async def search_journals(
     """
     Search journal content, summaries, and tags.
 
-    Optionally restrict the search to one Asia/Jakarta logical day.
+    Optionally restrict the search to one day (03:00 to 02:59 WIB).
     Supports pagination. This is a read-only operation.
     """
     query = query.strip()
@@ -469,7 +461,6 @@ async def get_journal(entry_id: str) -> str:
 async def create_journal_entry(
     content: str,
     occurred_at: str,
-    logical_day: str,
     summary: str | None = None,
     tags: list[str] | None = None,
     related_session_id: str | None = None,
@@ -484,8 +475,8 @@ async def create_journal_entry(
     - Keep content faithful to the user's original words.
     - occurred_at must be an ISO 8601 timestamp with timezone, such as
       2026-12-18T09:30:00+07:00.
-    - logical_day must be the corresponding YYYY-MM-DD date in
-      Asia/Jakarta.
+    - The day is derived from occurred_at. A day runs from 03:00 to 02:59
+      WIB, so an entry at 01:00 belongs to the previous date.
     - Do not invent an event time. Ask the user when it is materially
       uncertain.
     - summary and tags are optional.
@@ -501,12 +492,7 @@ async def create_journal_entry(
     if len(content) > 20_000:
         raise ToolError("content cannot exceed 20,000 characters.")
 
-    _validate_logical_day(logical_day)
-
-    occurred_at_ms = _event_timestamp_ms(
-        occurred_at=occurred_at,
-        logical_day=logical_day,
-    )
+    occurred_at_ms = _event_timestamp_ms(occurred_at)
 
     if summary is not None:
         summary = summary.strip() or None
@@ -536,7 +522,6 @@ async def create_journal_entry(
     payload = {
         "content": content,
         "occurred_at_ms": occurred_at_ms,
-        "logical_day": logical_day,
         "summary": summary,
         "tags": tags,
         "related_session_id": related_session_id,

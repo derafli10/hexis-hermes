@@ -85,7 +85,8 @@ class AgentJournalCreateIn(BaseModel):
 
     content: str = Field(..., min_length=1, max_length=20000)
     occurred_at_ms: int = Field(..., gt=0)
-    logical_day: str = Field(..., min_length=10, max_length=10)
+    # Derived from occurred_at_ms. When given, it must match.
+    logical_day: str | None = Field(default=None, min_length=10, max_length=10)
     summary: str | None = Field(default=None, max_length=2000)
     tags: list[str] = Field(default_factory=list)
     related_session_id: str | None = Field(default=None, max_length=128)

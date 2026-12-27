@@ -6,19 +6,18 @@ from __future__ import annotations
 import json
 import logging
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.database.db import get_connection
+from app.logical_day import WIB, logical_day_of
 from app.models.schemas import AgentCheckinAnswerIn, AgentJournalCreateIn
 from app.routes.agent_auth import verify_hexis_agent_token
 from app.services.database import DatabaseRepository, db_repo
 
 logger = logging.getLogger(__name__)
-
-WIB = timezone(timedelta(hours=7))
 
 OPEN_CHECKIN_WINDOW = timedelta(hours=24)
 
@@ -305,14 +304,14 @@ async def get_agent_journals(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
-    """Read journal entries for one day; defaults to current WIB day."""
+    """Read journal entries for one day; defaults to the current logical day."""
 
     repo = _get_repo(request)
 
     day = (
         _validate_logical_day(logical_day)
         if logical_day
-        else datetime.now(WIB).date().isoformat()
+        else logical_day_of(datetime.now(WIB))
     )
 
     entries = await repo.get_journal_entries_by_day(
@@ -372,8 +371,6 @@ async def create_agent_journal(
             detail="Journal content cannot be empty.",
         )
 
-    day = _validate_logical_day(body.logical_day)
-
     if len(body.tags) > 20:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -393,22 +390,23 @@ async def create_agent_journal(
         if clean_tag and clean_tag not in tags:
             tags.append(clean_tag)
 
-    # Enforce the WIB date against the supplied event timestamp.
     try:
-        occurred_day = datetime.fromtimestamp(
-            body.occurred_at_ms / 1000,
-            tz=WIB,
-        ).date().isoformat()
+        day = logical_day_of(
+            datetime.fromtimestamp(body.occurred_at_ms / 1000, tz=WIB)
+        )
     except (OverflowError, OSError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid activity timestamp.",
         )
 
-    if occurred_day != day:
+    if body.logical_day is not None and body.logical_day != day:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="logical_day does not match occurred_at_ms in WIB.",
+            detail=(
+                f"occurred_at_ms belongs to logical day {day}, not "
+                f"{body.logical_day}. A day starts at 03:00 WIB."
+            ),
         )
 
     related_session_id = body.related_session_id
