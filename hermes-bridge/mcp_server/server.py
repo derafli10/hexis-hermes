@@ -247,7 +247,7 @@ async def get_open_checkins() -> str:
 
     After each focus session a separate service asks the user in this same
     Telegram chat: "Sesi selesai: <task>! Apa output konkret yang berhasil
-    kamu selesaikan?" That question is NOT visible in your conversation.
+    kamu selesaikan?" The question itself is not part of this conversation.
 
     Call this tool whenever the user reports what they did, finished, or
     failed to finish, by text or voice, even if they do not mention a
@@ -258,18 +258,44 @@ async def get_open_checkins() -> str:
     return _json_text(data)
 
 
+async def _refuse_if_ambiguous(checkin_id: str) -> None:
+    """Raise when several check-ins are open, so the model cannot guess one."""
+    data = await _api_request("GET", "/api/agent/checkins/open")
+    checkins = data["checkins"]
+
+    # An ID that is not open belongs to a follow-up on an answered check-in.
+    if len(checkins) < 2 or all(c["checkin_id"] != checkin_id for c in checkins):
+        return
+
+    options = "; ".join(
+        f'"{c["task_title"]}", focus ended {c["focus_ended_at"][:16].replace("T", " ")}'
+        for c in checkins
+    )
+    raise ToolError(
+        f"Not saved. {len(checkins)} check-ins are open: {options}. "
+        "Ask the user which session this answer is for. After the user replies, "
+        "call again with session_named_by_user set to the user's own words."
+    )
+
+
 @mcp.tool()
-async def answer_checkin(checkin_id: str, answer: str) -> str:
+async def answer_checkin(
+    checkin_id: str,
+    answer: str,
+    session_named_by_user: str | None = None,
+) -> str:
     """
     Save the user's answer to a check-in question.
 
     IMPORTANT:
     - Get checkin_id from get_open_checkins first. Never invent it.
-    - If the message clearly answers one open check-in, save it right away
-      without asking for permission.
-    - Match by task title or by the quoted question. If several check-ins
-      are open and it is unclear which one is meant, or it is unclear
-      whether the message is an answer at all, ask the user first.
+    - If exactly one check-in is open and the message clearly answers it,
+      save it right away without asking for permission.
+    - If several are open, the user must say which session is meant. Put the
+      user's own words that identify it, such as the task title or time, in
+      session_named_by_user. If the user has not said it, ask. Never assume
+      the latest session. Saving is refused without it.
+    - If it is unclear whether the message is an answer at all, ask first.
     - Never save questions, commands, or unrelated conversation.
     - answer must contain the user's own words. Do not summarize, translate,
       or improve them.
@@ -289,6 +315,9 @@ async def answer_checkin(checkin_id: str, answer: str) -> str:
 
     if len(answer) > 20_000:
         raise ToolError("answer cannot exceed 20,000 characters.")
+
+    if not (session_named_by_user or "").strip():
+        await _refuse_if_ambiguous(checkin_id)
 
     data = await _api_request(
         "POST",
