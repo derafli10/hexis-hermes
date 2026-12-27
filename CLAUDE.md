@@ -90,5 +90,5 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Balasan check-in di Telegram diterima Hermes, bukan FastAPI, sehingga tidak tersimpan di `session_checkins`.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
-- (Terverifikasi di Infinix X6886, 2026-12-27, dikonfirmasi pengguna) Chime berbunyi pada layar terkunci, silent, DND, dan setelah reboot.
+- Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. **Reboot belum diuji** (uptime HP 6 hari); silent dan layar terkunci belum terkonfirmasi di log.
 - `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.
