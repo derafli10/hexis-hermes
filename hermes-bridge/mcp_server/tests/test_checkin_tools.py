@@ -63,6 +63,37 @@ class AnswerCheckinTests(unittest.IsolatedAsyncioTestCase):
             [("/api/agent/checkins/c2/answer", {"answer": "selesai 5 halaman"})],
         )
 
+    async def test_refuses_when_the_named_session_is_another_checkin(self) -> None:
+        """Seen in a real chat: the user chose one title, the model sent the other ID."""
+        for named in ("Koding", "yang jam 09:26", "yang 9.26"):
+            with self.subTest(named=named), self.assertRaises(ToolError) as caught:
+                await server.answer_checkin("c1", "selesai", session_named_by_user=named)
+            self.assertIn("c2", str(caught.exception))
+        self.assertEqual(self.saved, [])
+
+    async def test_same_title_needs_the_time(self) -> None:
+        self.open = [LATEST, checkin("c3", "Baca jurnal", "2026-12-27T08:00:00+07:00")]
+
+        with self.assertRaises(ToolError):
+            await server.answer_checkin("c1", "selesai", session_named_by_user="baca jurnal")
+        self.assertEqual(self.saved, [])
+
+        await server.answer_checkin(
+            "c1", "selesai", session_named_by_user="baca jurnal jam 09:29"
+        )
+        self.assertEqual(len(self.saved), 1)
+
+    async def test_other_wording_is_left_to_the_model(self) -> None:
+        await server.answer_checkin("c1", "selesai", session_named_by_user="yang terakhir")
+        self.assertEqual(len(self.saved), 1)
+
+    async def test_result_names_the_session_that_was_used(self) -> None:
+        result = await server.answer_checkin(
+            "c2", "selesai", session_named_by_user="Koding"
+        )
+        self.assertIn("Koding", result)
+        self.assertIn("09:26", result)
+
     async def test_saves_directly_when_only_one_is_open(self) -> None:
         self.open = [LATEST]
         await server.answer_checkin("c1", "selesai")

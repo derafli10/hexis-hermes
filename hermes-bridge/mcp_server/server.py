@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -258,23 +259,58 @@ async def get_open_checkins() -> str:
     return _json_text(data)
 
 
-async def _refuse_if_ambiguous(checkin_id: str) -> None:
-    """Raise when several check-ins are open, so the model cannot guess one."""
-    data = await _api_request("GET", "/api/agent/checkins/open")
-    checkins = data["checkins"]
+def _checkin_label(checkin: dict[str, Any]) -> str:
+    ended = checkin["focus_ended_at"][:16].replace("T", " ")
+    return f'"{checkin["task_title"]}", focus ended {ended}'
 
+
+def _is_named(checkin: dict[str, Any], words: str) -> tuple[bool, bool]:
+    """Return whether the words contain this check-in's title and its time."""
+    hour, minute = checkin["focus_ended_at"][11:16].split(":")
+    title = re.escape(checkin["task_title"].strip())
+    return (
+        re.search(rf"(?<!\w){title}(?!\w)", words, re.IGNORECASE) is not None,
+        re.search(rf"(?<!\d)0?{int(hour)}[:.]{minute}(?!\d)", words) is not None,
+    )
+
+
+def _check_named_session(
+    checkin_id: str,
+    named: str,
+    open_checkins: list[dict[str, Any]],
+) -> None:
+    """Raise unless the chosen check-in is the one the user named.
+
+    Models guess, or send the ID of a different session than the user chose.
+    Wording without a title or time, such as "the last one", is accepted.
+    """
     # An ID that is not open belongs to a follow-up on an answered check-in.
-    if len(checkins) < 2 or all(c["checkin_id"] != checkin_id for c in checkins):
+    if len(open_checkins) < 2 or all(
+        c["checkin_id"] != checkin_id for c in open_checkins
+    ):
         return
 
-    options = "; ".join(
-        f'"{c["task_title"]}", focus ended {c["focus_ended_at"][:16].replace("T", " ")}'
-        for c in checkins
-    )
+    if named.strip():
+        found = [(c, *_is_named(c, named)) for c in open_checkins]
+        # Title plus time is the most specific match, then either one alone.
+        matches = [c for c, title, time in found if title and time] or [
+            c for c, title, time in found if title or time
+        ]
+        if not matches or [c["checkin_id"] for c in matches] == [checkin_id]:
+            return
+        if len(matches) == 1:
+            raise ToolError(
+                f"Not saved. The user named {_checkin_label(matches[0])}, but "
+                "checkin_id belongs to another session. Call again with "
+                f'checkin_id "{matches[0]["checkin_id"]}".'
+            )
+
+    options = "; ".join(_checkin_label(c) for c in open_checkins)
     raise ToolError(
-        f"Not saved. {len(checkins)} check-ins are open: {options}. "
-        "Ask the user which session this answer is for. After the user replies, "
-        "call again with session_named_by_user set to the user's own words."
+        f"Not saved. {len(open_checkins)} check-ins are open: {options}. "
+        "Ask the user which session this answer is for, and show the times. "
+        "After the user replies, call again with session_named_by_user set to "
+        "the user's own words."
     )
 
 
@@ -316,14 +352,20 @@ async def answer_checkin(
     if len(answer) > 20_000:
         raise ToolError("answer cannot exceed 20,000 characters.")
 
-    if not (session_named_by_user or "").strip():
-        await _refuse_if_ambiguous(checkin_id)
+    open_data = await _api_request("GET", "/api/agent/checkins/open")
+    open_checkins = open_data["checkins"]
+    _check_named_session(checkin_id, session_named_by_user or "", open_checkins)
 
     data = await _api_request(
         "POST",
         f"/api/agent/checkins/{quote(checkin_id, safe='')}/answer",
         json_body={"answer": answer},
     )
+
+    # Name the session, so the reply cannot claim a different one.
+    for c in open_checkins:
+        if c["checkin_id"] == checkin_id:
+            data["saved_to"] = _checkin_label(c)
     return _json_text(data)
 
 
