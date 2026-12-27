@@ -472,12 +472,21 @@ export class DatabaseService {
   /**
    * Get all unsynced outbox events
    * @param limit Maximum number of events to retrieve
-   * @returns Array of unsynced outbox events
+   * @param excludeIds Events to leave out, such as those the bridge rejected
+   * @returns Array of unsynced outbox events, oldest first
    */
-  async getUnsyncedOutboxEvents(limit: number = 10): Promise<OutboxEvent[]> {
+  async getUnsyncedOutboxEvents(
+    limit: number = 10,
+    excludeIds: string[] = []
+  ): Promise<OutboxEvent[]> {
     const db = this.getDb();
+    // rowid keeps insertion order for events created in the same millisecond.
     return await db.getAllAsync<OutboxEvent>(
-      'SELECT * FROM outbox_events WHERE synced_at IS NULL ORDER BY created_at ASC LIMIT ?',
+      `SELECT * FROM outbox_events
+       WHERE synced_at IS NULL AND id NOT IN (${excludeIds.map(() => '?').join(', ')})
+       ORDER BY created_at ASC, rowid ASC
+       LIMIT ?`,
+      ...excludeIds,
       limit
     );
   }

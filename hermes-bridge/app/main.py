@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -81,6 +82,9 @@ def create_app() -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    # Serializes event batches, so a client retry waits for the first attempt.
+    app.state.ingest_lock = asyncio.Lock()
 
     app.add_middleware(
         CORSMiddleware,

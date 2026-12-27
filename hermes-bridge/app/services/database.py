@@ -253,6 +253,7 @@ class DatabaseRepository:
                 INSERT INTO pending_checkins (
                     id, session_id, checkin_type, status, due_at_ms, sent_at_ms, created_at
                 ) VALUES (?, ?, ?, ?, ?, NULL, ?)
+                ON CONFLICT(id) DO NOTHING
                 """,
                 (cid, session_id, checkin_type, status, due_at_ms, created),
             )
@@ -278,6 +279,19 @@ class DatabaseRepository:
                 WHERE id = ?
                 """,
                 (sent_at, checkin_id),
+            )
+            await conn.commit()
+            return cur.rowcount > 0
+
+    async def mark_checkin_expired(self, checkin_id: str) -> bool:
+        async with get_connection(self.db_path) as conn:
+            cur = await conn.execute(
+                """
+                UPDATE pending_checkins
+                SET status = 'EXPIRED'
+                WHERE id = ? AND status = 'PENDING'
+                """,
+                (checkin_id,),
             )
             await conn.commit()
             return cur.rowcount > 0

@@ -133,12 +133,19 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
     handleSaveConnection();
     setSyncingNow(true);
     try {
-      const result = await syncService.syncNow();
+      const result = await syncService.syncNow({ retryRejected: true });
       await refreshPendingCount();
-      if (result.skipped) {
+      if (result.busy) {
+        Alert.alert('Sync Sedang Berjalan', 'Sinkronisasi otomatis sedang mengirim data. Coba lagi sebentar.');
+      } else if (result.skipped) {
         Alert.alert('Sync Dilewati', 'Lengkapi Host URL & HEXIS_TOKEN terlebih dahulu.');
       } else if (result.failed) {
         Alert.alert('Sync Gagal', result.error ?? 'Host tidak dapat dijangkau.');
+      } else if (result.rejected > 0) {
+        Alert.alert(
+          'Sebagian Ditolak',
+          `${result.synced} event terkirim, ${result.rejected} ditolak oleh bridge dan tetap tersimpan di HP.`
+        );
       } else {
         Alert.alert('Sync Selesai', `${result.synced} event berhasil dikirim.`);
       }

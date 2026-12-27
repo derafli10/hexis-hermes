@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from typing import Any, Union
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
 from app.models.schemas import EventBatchIn, EventIn
 from app.routes.auth import verify_hexis_token
@@ -94,7 +95,6 @@ async def _ensure_session_for_timer_event(
 async def _process_single_event(
     event: EventIn,
     repo: DatabaseRepository,
-    request: Request,
 ) -> dict[str, Any]:
     if event.event_type not in SUPPORTED_EVENT_TYPES:
         raise HTTPException(
@@ -172,19 +172,13 @@ async def _process_single_event(
             logical_day = session["logical_day"]
             await repo.recalculate_daily_rollup(logical_day)
 
-            orchestrator = getattr(request.app.state, "checkin_orchestrator", None)
-            if orchestrator is not None:
-                await orchestrator.enqueue_and_dispatch(
-                    session=session,
-                    checkin_type="FOCUS_END",
-                    due_at_ms=event.timestamp_ms,
-                )
-            else:
-                await repo.create_pending_checkin(
-                    session_id=session["id"],
-                    checkin_type="FOCUS_END",
-                    due_at_ms=event.timestamp_ms,
-                )
+            # The ID comes from the event, so a replay cannot ask twice.
+            await repo.create_pending_checkin(
+                checkin_id=f"focus-end-{event.event_id}",
+                session_id=session["id"],
+                checkin_type="FOCUS_END",
+                due_at_ms=int(payload.get("actual_end_ms") or event.timestamp_ms),
+            )
 
     elif event.event_type == "TIMER_BREAK_END":
         session = await _ensure_session_for_timer_event(
@@ -215,12 +209,20 @@ async def _process_single_event(
             await repo.recalculate_daily_rollup(logical_day)
 
     elif event.event_type == "TIMER_INTERRUPTED":
+        # A session counts as completed once Focus has ended. Older app versions
+        # still sent TIMER_INTERRUPTED when the grace window expired.
+        existing = await repo.get_session(payload.get("session_id") or "")
+        focus_ended = existing is not None and existing["state"] in (
+            "RUNNING_BREAK",
+            "IDLE",
+            "COMPLETED",
+        )
         session = await _ensure_session_for_timer_event(
             repo=repo,
             event_type=event.event_type,
             timestamp_ms=event.timestamp_ms,
             payload=payload,
-            target_state="INTERRUPTED",
+            target_state="COMPLETED" if focus_ended else "INTERRUPTED",
             actual_end_ms=payload.get("actual_end_ms", event.timestamp_ms),
         )
         if session:
@@ -244,21 +246,56 @@ async def _process_single_event(
     }
 
 
+async def _process_batch_event(
+    event: EventIn,
+    repo: DatabaseRepository,
+) -> dict[str, Any]:
+    """Process one event of a batch, reporting invalid data instead of raising.
+
+    Only errors that would repeat on every retry are reported as rejected.
+    Anything else propagates, so the client keeps the batch and tries again.
+    """
+    try:
+        return {**await _process_single_event(event, repo), "rejected": False}
+    except HTTPException as exc:
+        error = str(exc.detail)
+    except (ValueError, TypeError, sqlite3.IntegrityError) as exc:
+        error = f"{type(exc).__name__}: {exc}"
+
+    logger.warning("Rejected event %s (%s): %s", event.event_id, event.event_type, error)
+    return {
+        "event_id": event.event_id,
+        "event_type": event.event_type,
+        "duplicate": False,
+        "processed": False,
+        "rejected": True,
+        "error": error,
+    }
+
+
 @router.post("/events")
 async def ingest_events(
     body: Union[EventIn, list[EventIn], EventBatchIn],
     request: Request,
+    background_tasks: BackgroundTasks,
     _: str = Depends(verify_hexis_token),
 ) -> dict[str, Any]:
     """Ingest single or batched outbox events idempotently."""
     repo = _get_repo(request)
 
-    if isinstance(body, EventIn):
-        result = await _process_single_event(body, repo, request)
-        return {"status": "ok", **result}
+    # Telegram is contacted after the response, so it cannot delay the client.
+    orchestrator = getattr(request.app.state, "checkin_orchestrator", None)
+    if orchestrator is not None:
+        background_tasks.add_task(orchestrator.flush_unsent_checkins)
 
-    events = body.events if isinstance(body, EventBatchIn) else body
-    results = [await _process_single_event(ev, repo, request) for ev in events]
+    async with request.app.state.ingest_lock:
+        if isinstance(body, EventIn):
+            result = await _process_single_event(body, repo)
+            return {"status": "ok", **result}
+
+        events = body.events if isinstance(body, EventBatchIn) else body
+        results = [await _process_batch_event(ev, repo) for ev in events]
+
     return {
         "status": "ok",
         "count": len(results),

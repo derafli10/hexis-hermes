@@ -48,6 +48,9 @@ class Settings:
     hexis_agent_token: str = ""
     telegram_polling_enabled: bool = True
 
+    # Check-ins older than this are stored as EXPIRED instead of being sent.
+    checkin_max_age_minutes: int = 120
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
@@ -109,6 +112,11 @@ class Settings:
             telegram_polling_enabled=_parse_bool(
                 os.getenv("TELEGRAM_POLLING_ENABLED"),
                 default=False,
+            ),
+
+            checkin_max_age_minutes=_parse_int(
+                os.getenv("CHECKIN_MAX_AGE_MINUTES"),
+                default=120,
             ),
         )
 

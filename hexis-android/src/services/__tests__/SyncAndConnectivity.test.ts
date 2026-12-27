@@ -43,12 +43,14 @@ describe('SyncService & ConnectivityService', () => {
 
     jest.spyOn(dbService, 'isInitialized').mockReturnValue(true);
     jest.spyOn(dbService, 'getUnsyncedOutboxEvents').mockResolvedValue(sampleEvents);
+    jest.spyOn(dbService, 'getAppState').mockResolvedValue(null);
     const markSpy = jest.spyOn(dbService, 'markEventSynced').mockResolvedValue();
 
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
       statusText: 'OK',
+      json: async () => ({ results: [{ event_id: 'evt-1', rejected: false }] }),
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -85,6 +87,7 @@ describe('SyncService & ConnectivityService', () => {
 
     jest.spyOn(dbService, 'isInitialized').mockReturnValue(true);
     jest.spyOn(dbService, 'getUnsyncedOutboxEvents').mockResolvedValue(sampleEvents);
+    jest.spyOn(dbService, 'getAppState').mockResolvedValue(null);
     const markSpy = jest.spyOn(dbService, 'markEventSynced').mockResolvedValue();
 
     const fetchMock = jest.fn().mockRejectedValue(new Error('Network error'));

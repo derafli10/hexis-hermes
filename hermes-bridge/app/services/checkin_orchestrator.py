@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
+from app.config import settings
 from app.services.database import DatabaseRepository, db_repo
 from app.services.lookahead import lookahead_contiguous_sessions
 from app.services.ollama_client import OllamaClient, ollama_client
@@ -38,12 +40,20 @@ class CheckinOrchestrator:
         ollama: OllamaClient | None = None,
         merge_window_seconds: float = 90.0,
         recovery_interval_seconds: float = 60.0,
+        max_checkin_age_minutes: int | None = None,
     ) -> None:
         self.repo = repo or db_repo
         self.telegram_router = telegram_router
         self.ollama = ollama or ollama_client
         self.merge_window_seconds = merge_window_seconds
         self.recovery_interval_seconds = recovery_interval_seconds
+        self.max_checkin_age_ms = 60_000 * (
+            max_checkin_age_minutes
+            if max_checkin_age_minutes is not None
+            else settings.checkin_max_age_minutes
+        )
+        # New events and the recovery worker may flush at the same time.
+        self._flush_lock = asyncio.Lock()
 
         if self.telegram_router is not None:
             self.telegram_router.orchestrator = self
@@ -66,35 +76,24 @@ class CheckinOrchestrator:
         upcoming = lookahead.get("sessions") or []
         return upcoming[0] if upcoming else None
 
-    async def enqueue_and_dispatch(
-        self,
-        session: dict[str, Any],
-        checkin_type: str = "FOCUS_END",
-        due_at_ms: int = 0,
-    ) -> dict[str, Any]:
-        """Create a PENDING check-in and immediately try dispatching via Telegram."""
-        pending = await self.repo.create_pending_checkin(
-            session_id=session["id"],
-            checkin_type=checkin_type,
-            due_at_ms=due_at_ms,
-        )
-        if self.telegram_router is not None:
-            next_block = await self._get_next_block_for_session(session)
-            await self.telegram_router.send_checkin(
-                pending_checkin=pending,
-                session=session,
-                next_block=next_block,
-            )
-        return pending
-
     async def flush_unsent_checkins(self) -> int:
-        """Deliver any queued PENDING check-ins after sleep/network recovery (TC-12)."""
+        """Deliver queued PENDING check-ins, expiring those that are too old (TC-12)."""
         if self.telegram_router is None:
             return 0
 
+        async with self._flush_lock:
+            return await self._flush_unsent_checkins()
+
+    async def _flush_unsent_checkins(self) -> int:
         unsent = await self.repo.get_unsent_pending_checkins()
+        oldest_allowed_ms = int(time.time() * 1000) - self.max_checkin_age_ms
         delivered = 0
         for pending in unsent:
+            if pending["due_at_ms"] < oldest_allowed_ms:
+                await self.repo.mark_checkin_expired(pending["id"])
+                logger.info("Check-in %s expired before it was sent", pending["id"])
+                continue
+
             session = await self.repo.get_session(pending["session_id"])
             if session is None:
                 continue

@@ -1,5 +1,6 @@
 import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -59,7 +60,10 @@ class CheckinOrchestratorTests(unittest.IsolatedAsyncioTestCase):
         # Simulate offline Telegram during TIMER_FOCUS_END
         tg = FakeTelegramRouter(self.repo, should_succeed=False)
         orch = CheckinOrchestrator(repo=self.repo, telegram_router=tg, ollama=FakeOllama())
-        pending = await orch.enqueue_and_dispatch(session, "FOCUS_END", due_at_ms=5000)
+        pending = await self.repo.create_pending_checkin(
+            session["id"], "FOCUS_END", due_at_ms=int(time.time() * 1000)
+        )
+        self.assertEqual(await orch.flush_unsent_checkins(), 0)
         self.assertEqual(len(await self.repo.get_unsent_pending_checkins()), 1)
 
         # Telegram comes back online -> flush_unsent_checkins delivers it
@@ -87,7 +91,9 @@ class CheckinOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             ollama=ollama,
             merge_window_seconds=0.05,
         )
-        await orch.enqueue_and_dispatch(session, "FOCUS_END", due_at_ms=6000)
+        await self.repo.create_pending_checkin(
+            session["id"], "FOCUS_END", due_at_ms=int(time.time() * 1000)
+        )
 
         reply_mock = AsyncMock()
         await orch.handle_voice_transcript("Bagian pertama selesai.", reply_fn=reply_mock)
@@ -123,7 +129,9 @@ class CheckinOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             planned_duration_ms=1_380_000,
             state="IDLE",
         )
-        await orch.enqueue_and_dispatch(session2, "FOCUS_END", due_at_ms=7000)
+        await self.repo.create_pending_checkin(
+            session2["id"], "FOCUS_END", due_at_ms=int(time.time() * 1000)
+        )
         orch.merge_window_seconds = 90.0
         reply_mock2 = AsyncMock()
         await orch.handle_voice_transcript("Cepat selesai.", reply_fn=reply_mock2)

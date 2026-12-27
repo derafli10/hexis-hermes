@@ -32,7 +32,7 @@ import {
   Settings,
 } from './src/screens';
 
-import { getSettings } from './src/services';
+import { getSettings, syncService } from './src/services';
 import { BlockType, TimerEngine } from './src/services/TimerEngine';
 
 import {
@@ -912,6 +912,11 @@ export default function App() {
 
           timerEngine.restoreGraceWatchdog();
         }
+
+        // Start after recovery, so replayed timer events are included.
+        if (mounted && dbService.isInitialized()) {
+          syncService.startAutoSync();
+        }
       } catch (error) {
         console.error(
           '[App] Bootstrap failed:',
@@ -928,6 +933,7 @@ export default function App() {
 
     return () => {
       mounted = false;
+      syncService.stopAutoSync();
     };
   }, [refreshPermissions, timerEngine]);
 

@@ -11,8 +11,12 @@ import { getHostConfig, HostConfig, isHostConfigured } from './SettingsStorage';
 
 export interface SyncResult {
   synced: number;
+  /** Events the bridge refused. They stay in the outbox but are not resent. */
+  rejected: number;
   failed: boolean;
   skipped: boolean;
+  /** True when skipped because another sync is still running. */
+  busy?: boolean;
   attempts: number;
   error?: string;
 }
@@ -24,6 +28,9 @@ export interface SyncServiceOptions {
   requestTimeoutMs?: number;
   getConfig?: () => HostConfig;
 }
+
+/** app_state key holding the IDs of events the bridge rejected. */
+const REJECTED_EVENTS_KEY = 'sync_rejected_event_ids';
 
 const DEFAULT_BATCH_SIZE = 10;
 const DEFAULT_MAX_ATTEMPTS = 3;
@@ -64,67 +71,103 @@ export class SyncService {
   }
 
   /**
-   * Fetch unsynced outbox events (up to batchSize, FIFO) and POST to /api/events
-   * with exponential backoff retry (maxAttempts per cycle).
+   * Send all unsynced outbox events in FIFO batches to /api/events, retrying
+   * each batch with exponential backoff.
+   *
+   * Rejected events are skipped by later syncs so they cannot block the queue.
+   * Pass retryRejected to send them again.
    */
-  async syncNow(): Promise<SyncResult> {
+  async syncNow(options: { retryRejected?: boolean } = {}): Promise<SyncResult> {
+    const result: SyncResult = {
+      synced: 0,
+      rejected: 0,
+      failed: false,
+      skipped: false,
+      attempts: 0,
+    };
+
     if (this.isSyncing) {
-      return { synced: 0, failed: false, skipped: true, attempts: 0 };
+      return { ...result, skipped: true, busy: true };
     }
 
     const config = this.getConfig();
     if (!isHostConfigured(config) || !dbService.isInitialized()) {
-      return { synced: 0, failed: false, skipped: true, attempts: 0 };
+      return { ...result, skipped: true };
     }
 
     this.isSyncing = true;
     try {
-      const events = await dbService.getUnsyncedOutboxEvents(this.batchSize);
-      if (events.length === 0) {
-        return { synced: 0, failed: false, skipped: false, attempts: 0 };
-      }
+      const rejectedIds = options.retryRejected ? [] : await this.loadRejectedIds();
 
-      const wirePayload = events.map((ev: OutboxEvent) => ({
-        event_id: ev.id,
-        event_type: ev.event_type,
-        timestamp_ms: ev.created_at,
-        payload: parseOutboxPayload(ev.payload),
-      }));
+      while (true) {
+        const events = await dbService.getUnsyncedOutboxEvents(this.batchSize, rejectedIds);
+        if (events.length === 0) {
+          break;
+        }
 
-      let lastError = 'Unknown sync error';
-      for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
-        try {
-          await this.postEvents(config, wirePayload);
-          for (const ev of events) {
+        const batch = await this.sendWithRetry(config, events);
+        result.attempts += batch.attempts;
+
+        if (!batch.rejected) {
+          // Offline-safe queuing: never drop events on failure
+          console.warn('[SyncService] Sync failed after retries:', batch.error);
+          return { ...result, failed: true, error: batch.error };
+        }
+
+        for (const ev of events) {
+          if (batch.rejected.has(ev.id)) {
+            rejectedIds.push(ev.id);
+            result.rejected += 1;
+          } else {
             await dbService.markEventSynced(ev.id);
+            result.synced += 1;
           }
-          return {
-            synced: events.length,
-            failed: false,
-            skipped: false,
-            attempts: attempt,
-          };
-        } catch (err) {
-          lastError = err instanceof Error ? err.message : String(err);
-          if (attempt < this.maxAttempts) {
-            const delayMs = this.backoffBaseMs * Math.pow(2, attempt - 1);
-            await sleep(delayMs);
-          }
+        }
+
+        if (batch.rejected.size > 0 || options.retryRejected) {
+          await dbService.setAppState(REJECTED_EVENTS_KEY, JSON.stringify(rejectedIds));
+        }
+
+        if (events.length < this.batchSize) {
+          break;
         }
       }
 
-      // Offline-safe queuing: never drop events on failure
-      console.warn('[SyncService] Sync failed after retries:', lastError);
-      return {
-        synced: 0,
-        failed: true,
-        skipped: false,
-        attempts: this.maxAttempts,
-        error: lastError,
-      };
+      return result;
     } finally {
       this.isSyncing = false;
     }
+  }
+
+  private async loadRejectedIds(): Promise<string[]> {
+    const raw = await dbService.getAppState(REJECTED_EVENTS_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  }
+
+  /** Returns the rejected event IDs, or only an error once all attempts failed. */
+  private async sendWithRetry(
+    config: HostConfig,
+    events: OutboxEvent[]
+  ): Promise<{ attempts: number; rejected?: Set<string>; error?: string }> {
+    const wirePayload = events.map((ev) => ({
+      event_id: ev.id,
+      event_type: ev.event_type,
+      timestamp_ms: ev.created_at,
+      payload: parseOutboxPayload(ev.payload),
+    }));
+
+    let error = 'Unknown sync error';
+    for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
+      try {
+        return { attempts: attempt, rejected: await this.postEvents(config, wirePayload) };
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+        if (attempt < this.maxAttempts) {
+          await sleep(this.backoffBaseMs * Math.pow(2, attempt - 1));
+        }
+      }
+    }
+    return { attempts: this.maxAttempts, error };
   }
 
   private async postEvents(
@@ -135,7 +178,7 @@ export class SyncService {
       timestamp_ms: number;
       payload: Record<string, unknown>;
     }>
-  ): Promise<void> {
+  ): Promise<Set<string>> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.requestTimeoutMs);
 
@@ -153,13 +196,20 @@ export class SyncService {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} ${response.statusText}`);
       }
+
+      const body = (await response.json()) as {
+        results?: Array<{ event_id: string; rejected?: boolean }>;
+      };
+      return new Set(
+        (body.results ?? []).filter((r) => r.rejected).map((r) => r.event_id)
+      );
     } finally {
       clearTimeout(timeoutId);
     }
   }
 
   /**
-   * Start periodic background sync tied to React Native AppState (active vs background).
+   * Sync now and then periodically while the app is in the foreground.
    */
   startAutoSync(intervalMs: number = 60_000): void {
     this.stopAutoSync();
@@ -167,6 +217,7 @@ export class SyncService {
 
     if (AppState.currentState === 'active') {
       this.startPollingTimer();
+      void this.syncNow();
     }
 
     this.appStateSubscription = AppState.addEventListener(
