@@ -17,9 +17,15 @@ import android.os.Build
  * sound or audio usage requires a new ID, also in NotificationService.ts.
  */
 object TimerAlarmChannel {
-    const val ID = "hexis_timer_alarm_v2"
+    const val ID = "hexis_timer_chime_v2"
 
-    private const val LEGACY_ID = "hexis_timer_alarm"
+    // Never reuse these IDs: Android restores the old settings of a deleted channel.
+    private val LEGACY_IDS = listOf(
+        "hexis_timer_alarm",
+        "hexis_timer_alarm_v2",
+        "hexis_timer_status_silent_v1",
+        "hexis_timer_chime_v1"
+    )
 
     fun ensure(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -30,7 +36,7 @@ object TimerAlarmChannel {
             Context.NOTIFICATION_SERVICE
         ) as NotificationManager
 
-        manager.deleteNotificationChannel(LEGACY_ID)
+        LEGACY_IDS.forEach(manager::deleteNotificationChannel)
 
         // Do not overwrite an existing user-configured channel.
         if (manager.getNotificationChannel(ID) != null) {
@@ -48,9 +54,11 @@ object TimerAlarmChannel {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             // Only takes effect if the user granted Do Not Disturb access.
             setBypassDnd(true)
+            // Refer to the sound by name. Numeric resource IDs can change between
+            // builds, while the channel keeps the URI it was created with.
             setSound(
                 Uri.parse(
-                    "android.resource://${context.packageName}/${R.raw.alarm_chime}"
+                    "android.resource://${context.packageName}/raw/alarm_chime"
                 ),
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)

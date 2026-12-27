@@ -32,11 +32,11 @@ import { tokens } from '../theme/tokens';
  */
 // Created natively in TimerAlarmChannel.kt, because Notifee cannot use the
 // alarm volume stream. Keep both IDs identical.
-const CHANNEL_ID_ALARM = 'hexis_timer_alarm_v2';
+const CHANNEL_ID_ALARM = 'hexis_timer_chime_v2';
 
 // Use a new ID because Android notification channel settings
 // cannot reliably be changed after a channel has been created.
-const CHANNEL_ID_TIMER_STATUS = 'hexis_timer_status_silent_v1';
+const CHANNEL_ID_TIMER_STATUS = 'hexis_timer_progress_v1';
 
 /**
  * Notification IDs
@@ -71,8 +71,9 @@ export async function initializeNotifications(): Promise<void> {
       id: CHANNEL_ID_TIMER_STATUS,
       name: 'Timer Status',
       description: 'Silent ongoing Focus and Break progress notifications',
-      importance: AndroidImportance.DEFAULT,
-      sound: '',
+      // LOW never makes a sound. Do not pass sound: '' here, because Android
+      // then uses the default notification sound.
+      importance: AndroidImportance.LOW,
       vibration: false,
       lights: false,
     });
@@ -142,7 +143,7 @@ export async function showFocusNotification(
         channelId: CHANNEL_ID_TIMER_STATUS,
 
         category: AndroidCategory.ALARM,
-        importance: AndroidImportance.DEFAULT,
+        importance: AndroidImportance.LOW,
 
         ongoing: true,
         autoCancel: false,
@@ -219,7 +220,7 @@ export async function showBreakNotification(
         channelId: CHANNEL_ID_TIMER_STATUS,
 
         category: AndroidCategory.ALARM,
-        importance: AndroidImportance.DEFAULT,
+        importance: AndroidImportance.LOW,
 
         ongoing: true,
         autoCancel: false,
@@ -419,7 +420,7 @@ export async function updateFocusNotification(
         channelId: CHANNEL_ID_TIMER_STATUS,
 
         category: AndroidCategory.ALARM,
-        importance: AndroidImportance.DEFAULT,
+        importance: AndroidImportance.LOW,
 
         ongoing: true,
         autoCancel: false,
@@ -489,7 +490,7 @@ export async function updateBreakNotification(
         channelId: CHANNEL_ID_TIMER_STATUS,
 
         category: AndroidCategory.ALARM,
-        importance: AndroidImportance.DEFAULT,
+        importance: AndroidImportance.LOW,
 
         ongoing: true,
         autoCancel: false,

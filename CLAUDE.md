@@ -31,7 +31,8 @@ LOCK_IN: fokus dari Settings `defaultFocusMin` (default 23), break 7 menit (1 me
 
 - Schema state native: `src/services/NativeTimerState.ts`, `TimerStateModule.kt`, `AlarmReceiver.kt`, `BootCompletedReceiver.kt` (key SharedPreferences diduplikasi di tiap file).
 - Alarm ID `focus_end_<id>` / `break_end_<id>`: `AlarmScheduler.ts`, `AlarmReceiver.kt`, `App.tsx`. Intent, action, dan request code harus identik di `AlarmManagerModule.kt` dan `TimerAlarmScheduler.kt`; kalau tidak, cancel gagal dan alarm bisa ganda.
-- Channel `hexis_timer_alarm_v2`: dibuat hanya di `TimerAlarmChannel.kt` (`USAGE_ALARM`), ID-nya dipakai juga di `NotificationService.ts`. Jangan membuatnya lewat Notifee, karena Notifee selalu memakai volume notifikasi. Perubahan suara atau audio usage butuh channel ID baru.
+- Channel `hexis_timer_chime_v2`: dibuat hanya di `TimerAlarmChannel.kt` (`USAGE_ALARM`), ID-nya dipakai juga di `NotificationService.ts`. Suara dirujuk lewat nama (`raw/alarm_chime`), bukan `R.raw`, karena nomor resource bisa berubah antar build. Jangan membuatnya lewat Notifee, karena Notifee selalu memakai volume notifikasi. Perubahan suara atau audio usage butuh channel ID baru yang belum pernah dipakai; cek dulu channel di HP dengan `adb shell dumpsys notification`.
+- Channel progress `hexis_timer_progress_v1` harus `LOW` tanpa `sound`; `sound: ''` justru memakai suara notifikasi bawaan.
 - Event timer: `TimerEngine.emitOutboxEvent`, `app/routes/events.py`, `QuotaService.ts`.
 - Logical day mulai 03:00 WIB: `src/utils/logicalDay.ts`, `telegram_router.py`.
 
@@ -86,5 +87,5 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Auto-sync tidak pernah dimulai; sync hanya manual, 10 event per tekan. Satu event yang ditolak menahan seluruh antrean.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
-- Chime saat silent/DND/layar terkunci dan pemulihan setelah reboot belum diuji di HP.
+- Chime Focus dan Break terbukti berbunyi lewat stream alarm di HP pada mode normal (2026-12-27). Silent, DND, layar terkunci, dan reboot belum diuji.
 - `AlarmScheduler`, `AlarmReceiver`, dan native module belum punya test; test Kotlin baru mencakup `BootRestorePlanner`.
