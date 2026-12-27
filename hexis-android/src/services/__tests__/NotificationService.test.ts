@@ -1,0 +1,338 @@
+/**
+ * NotificationService Tests
+ * 
+ * Tests for Notifee USAGE_ALARM notification service
+ */
+
+import notifee, { 
+  AndroidImportance, 
+  AndroidCategory,
+  EventType,
+} from '@notifee/react-native';
+import {
+  initializeNotifications,
+  requestNotificationPermission,
+  showFocusNotification,
+  showBreakNotification,
+  showCompletionNotification,
+  updateFocusNotification,
+  updateBreakNotification,
+  cancelNotification,
+  cancelAllNotifications,
+} from '../NotificationService';
+import { tokens } from '../../theme/tokens';
+
+// Mock notifee
+jest.mock('@notifee/react-native', () => ({
+  createChannel: jest.fn(),
+  requestPermission: jest.fn(),
+  displayNotification: jest.fn(),
+  cancelNotification: jest.fn(),
+  cancelAllNotifications: jest.fn(),
+  onForegroundEvent: jest.fn(),
+  onBackgroundEvent: jest.fn(),
+  AndroidImportance: {
+    HIGH: 4,
+  },
+  AndroidCategory: {
+    ALARM: 'alarm',
+  },
+  EventType: {
+    PRESS: 1,
+    DISMISSED: 2,
+  },
+}));
+
+describe('NotificationService', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('initializeNotifications', () => {
+    it('should create notification channel with correct settings', async () => {
+      await initializeNotifications();
+
+      expect(notifee.createChannel).toHaveBeenCalledWith({
+        id: 'hexis_timer_alarm',
+        name: 'Timer Alarms',
+        description: 'High-priority timer notifications for focus and break cycles',
+        importance: AndroidImportance.HIGH,
+        bypassDnd: true,
+        vibration: true,
+        vibrationPattern: [300, 200, 300],
+        sound: 'default',
+        lights: true,
+        lightColor: tokens.colors.accentFocus,
+      });
+    });
+
+    it('should throw error if channel creation fails', async () => {
+      (notifee.createChannel as jest.Mock).mockRejectedValueOnce(
+        new Error('Channel creation failed')
+      );
+
+      await expect(initializeNotifications()).rejects.toThrow();
+    });
+  });
+
+  describe('requestNotificationPermission', () => {
+    it('should return true when permission is granted', async () => {
+      (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+        authorizationStatus: 1,
+      });
+
+      const result = await requestNotificationPermission();
+
+      expect(result).toBe(true);
+      expect(notifee.requestPermission).toHaveBeenCalled();
+    });
+
+    it('should return false when permission is denied', async () => {
+      (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+        authorizationStatus: 0,
+      });
+
+      const result = await requestNotificationPermission();
+
+      expect(result).toBe(false);
+    });
+
+    it('should return false on error', async () => {
+      (notifee.requestPermission as jest.Mock).mockRejectedValueOnce(
+        new Error('Permission request failed')
+      );
+
+      const result = await requestNotificationPermission();
+
+      expect(result).toBe(false);
+    });
+  });
+
+  describe('showFocusNotification', () => {
+    it('should display focus notification with correct settings', async () => {
+      const sessionId = 'test-session-123';
+      const taskTitle = 'Deep Work on Project X';
+      const remainingMs = 23 * 60 * 1000; // 23 minutes
+
+      await showFocusNotification(sessionId, taskTitle, remainingMs);
+
+      expect(notifee.displayNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'focus_notification',
+          title: '🎯 Focus Mode Active',
+          subtitle: taskTitle,
+          body: '23:00 remaining',
+          android: expect.objectContaining({
+            channelId: 'hexis_timer_alarm',
+            category: AndroidCategory.ALARM,
+            importance: AndroidImportance.HIGH,
+            ongoing: true,
+            autoCancel: false,
+            color: tokens.colors.accentFocus,
+            progress: {
+              max: remainingMs,
+              current: 0,
+              indeterminate: false,
+            },
+            actions: [
+              {
+                title: 'Cancel',
+                pressAction: {
+                  id: 'cancel',
+                  launchActivity: 'default',
+                },
+              },
+            ],
+          }),
+          data: {
+            sessionId,
+            type: 'focus',
+          },
+        })
+      );
+    });
+
+    it('should format time correctly for single digit seconds', async () => {
+      const remainingMs = 5 * 60 * 1000 + 3000; // 5 minutes 3 seconds
+
+      await showFocusNotification('session-1', 'Task', remainingMs);
+
+      const call = (notifee.displayNotification as jest.Mock).mock.calls[0][0];
+      expect(call.body).toBe('5:03 remaining');
+    });
+
+    it('should throw error if notification display fails', async () => {
+      (notifee.displayNotification as jest.Mock).mockRejectedValueOnce(
+        new Error('Display failed')
+      );
+
+      await expect(
+        showFocusNotification('session-1', 'Task', 1000)
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('showBreakNotification', () => {
+    it('should display break notification with correct settings', async () => {
+      const sessionId = 'test-session-456';
+      const breakDurationMs = 7 * 60 * 1000; // 7 minutes
+
+      await showBreakNotification(sessionId, breakDurationMs);
+
+      expect(notifee.displayNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'break_notification',
+          title: '☕ Break Time',
+          body: 'Relax for 7:00',
+          android: expect.objectContaining({
+            channelId: 'hexis_timer_alarm',
+            category: AndroidCategory.ALARM,
+            importance: AndroidImportance.HIGH,
+            ongoing: true,
+            autoCancel: false,
+            color: tokens.colors.accentBreak,
+            progress: {
+              max: breakDurationMs,
+              current: 0,
+              indeterminate: false,
+            },
+            actions: [
+              {
+                title: 'Skip Break',
+                pressAction: {
+                  id: 'skip_break',
+                  launchActivity: 'default',
+                },
+              },
+            ],
+          }),
+          data: {
+            sessionId,
+            type: 'break',
+          },
+        })
+      );
+    });
+  });
+
+  describe('showCompletionNotification', () => {
+    it('should display completion notification with correct settings', async () => {
+      const sessionId = 'test-session-789';
+      const taskTitle = 'Complete Project X';
+
+      await showCompletionNotification(sessionId, taskTitle);
+
+      expect(notifee.displayNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'completion_notification',
+          title: '✅ Session Complete!',
+          body: `Great work on "${taskTitle}"`,
+          android: expect.objectContaining({
+            channelId: 'hexis_timer_alarm',
+            category: AndroidCategory.ALARM,
+            importance: AndroidImportance.HIGH,
+            ongoing: false,
+            autoCancel: true,
+            color: tokens.colors.accentSuccess,
+            sound: 'default',
+            timeoutAfter: 10000,
+          }),
+          data: {
+            sessionId,
+            type: 'completion',
+          },
+        })
+      );
+    });
+  });
+
+  describe('updateFocusNotification', () => {
+    it('should update focus notification with new countdown', async () => {
+      const sessionId = 'session-1';
+      const taskTitle = 'Task A';
+      const remainingMs = 15 * 60 * 1000; // 15 minutes
+      const totalDurationMs = 23 * 60 * 1000; // 23 minutes
+
+      await updateFocusNotification(
+        sessionId,
+        taskTitle,
+        remainingMs,
+        totalDurationMs
+      );
+
+      expect(notifee.displayNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'focus_notification',
+          body: '15:00 remaining',
+          android: expect.objectContaining({
+            progress: {
+              max: totalDurationMs,
+              current: totalDurationMs - remainingMs,
+              indeterminate: false,
+            },
+            onlyAlertOnce: true, // Important: don't vibrate on updates
+          }),
+        })
+      );
+    });
+  });
+
+  describe('updateBreakNotification', () => {
+    it('should update break notification with new countdown', async () => {
+      const sessionId = 'session-1';
+      const remainingMs = 3 * 60 * 1000; // 3 minutes
+      const totalDurationMs = 7 * 60 * 1000; // 7 minutes
+
+      await updateBreakNotification(sessionId, remainingMs, totalDurationMs);
+
+      expect(notifee.displayNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'break_notification',
+          body: 'Relax for 3:00',
+          android: expect.objectContaining({
+            progress: {
+              max: totalDurationMs,
+              current: totalDurationMs - remainingMs,
+              indeterminate: false,
+            },
+            onlyAlertOnce: true,
+          }),
+        })
+      );
+    });
+  });
+
+  describe('cancelNotification', () => {
+    it('should cancel focus notification', async () => {
+      await cancelNotification('focus');
+
+      expect(notifee.cancelNotification).toHaveBeenCalledWith(
+        'focus_notification'
+      );
+    });
+
+    it('should cancel break notification', async () => {
+      await cancelNotification('break');
+
+      expect(notifee.cancelNotification).toHaveBeenCalledWith(
+        'break_notification'
+      );
+    });
+
+    it('should cancel completion notification', async () => {
+      await cancelNotification('completion');
+
+      expect(notifee.cancelNotification).toHaveBeenCalledWith(
+        'completion_notification'
+      );
+    });
+  });
+
+  describe('cancelAllNotifications', () => {
+    it('should cancel all notifications', async () => {
+      await cancelAllNotifications();
+
+      expect(notifee.cancelAllNotifications).toHaveBeenCalled();
+    });
+  });
+});

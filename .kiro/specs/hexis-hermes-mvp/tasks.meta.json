@@ -1,0 +1,128 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Project initialization and environment setup": [
+      {
+        "executionId": "3359e536-a7f4-4ebe-8e2f-a091e6bf5e2a",
+        "chatSessionId": "sess_a0f86adf-94f8-455a-82db-4b8b1949cd64",
+        "timestamp": 1796959542518
+      },
+      {
+        "executionId": "3359e536-a7f4-4ebe-8e2f-a091e6bf5e2a",
+        "chatSessionId": "sess_a0f86adf-94f8-455a-82db-4b8b1949cd64",
+        "timestamp": 1796961222367
+      }
+    ],
+    "2. Design tokens and theming system": [
+      {
+        "executionId": "29e837e0-edf3-45e2-a426-b8b6c98c9144",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796961272084
+      },
+      {
+        "executionId": "29e837e0-edf3-45e2-a426-b8b6c98c9144",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796962797192
+      }
+    ],
+    "3. SQLite database schema and initialization": [
+      {
+        "executionId": "0e6777e4-6796-409f-94d1-dc26bc1badd1",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796987170883
+      },
+      {
+        "executionId": "0e6777e4-6796-409f-94d1-dc26bc1badd1",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796987581117
+      }
+    ],
+    "4. Logical Day calculation and time utilities": [
+      {
+        "executionId": "94e8f0d9-ab40-46f6-b984-f6f6ddea96c0",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796988489177
+      },
+      {
+        "executionId": "94e8f0d9-ab40-46f6-b984-f6f6ddea96c0",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796988916962
+      }
+    ],
+    "5. Core timer state machine implementation": [
+      {
+        "executionId": "fc34d81b-5066-4ca4-bec5-fc1060f05d92",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796989098726
+      },
+      {
+        "executionId": "c49a53fd-a9c7-48c9-830d-b3fa93239d9f",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796989533171
+      },
+      {
+        "executionId": "272a678d-9bf2-463f-b518-b5b8507fa83f",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796990031883
+      },
+      {
+        "executionId": "272a678d-9bf2-463f-b518-b5b8507fa83f",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796990968513
+      }
+    ],
+    "6. Android native module: SharedPreferences mirror": [
+      {
+        "executionId": "cffa87b3-3e39-4a53-ab8b-1bb974fd41f5",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796990996235
+      },
+      {
+        "executionId": "cffa87b3-3e39-4a53-ab8b-1bb974fd41f5",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796993434942
+      }
+    ],
+    "7. Android native module: BootCompletedReceiver": [
+      {
+        "executionId": "eb47d997-cec4-4123-b158-2d983997124b",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796993453714
+      },
+      {
+        "executionId": "eb47d997-cec4-4123-b158-2d983997124b",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796993966902
+      }
+    ],
+    "8. Notifee USAGE_ALARM notifications": [
+      {
+        "executionId": "7b23ae39-d650-46bf-89ae-14e28eeda8c1",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796995014314
+      },
+      {
+        "executionId": "7b23ae39-d650-46bf-89ae-14e28eeda8c1",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796995600114
+      }
+    ],
+    "9. AlarmManager exact alarm scheduling": [
+      {
+        "executionId": "cb584a28-dacd-4c67-9ab3-2d58ef083daa",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796995782896
+      },
+      {
+        "executionId": "c6bc2ded-0794-4a6a-9d8e-a3e314efe438",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796996511943
+      },
+      {
+        "executionId": "c6bc2ded-0794-4a6a-9d8e-a3e314efe438",
+        "chatSessionId": "sess_9bdf0f88-6326-4da4-bc4f-074c6c1248b9",
+        "timestamp": 1796997469622
+      }
+    ]
+  }
+}

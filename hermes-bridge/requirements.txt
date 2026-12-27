@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-telegram-bot
+faster-whisper
+httpx
+pydantic
+aiosqlite
+python-dotenv
