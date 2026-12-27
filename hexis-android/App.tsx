@@ -641,14 +641,6 @@ export default function App() {
         }
 
         const alarmSessionId = isFocusAlarm
-          ? alarmId.removePrefix?.('focus_end_')
-          : alarmId.removePrefix?.('break_end_');
-
-        /*
-         * String.removePrefix does not exist in JavaScript.
-         * Extract the session ID using standard string operations.
-         */
-        const resolvedAlarmSessionId = isFocusAlarm
           ? alarmId.slice('focus_end_'.length)
           : alarmId.slice('break_end_'.length);
 
@@ -671,11 +663,11 @@ export default function App() {
         }
 
         // A stale alarm must never transition a newer session.
-        if (current.sessionId !== resolvedAlarmSessionId) {
+        if (current.sessionId !== alarmSessionId) {
           console.warn(
             '[App] Ignoring stale alarm notification:',
             {
-              alarmSessionId: resolvedAlarmSessionId,
+              alarmSessionId,
               currentSessionId: current.sessionId,
             },
           );

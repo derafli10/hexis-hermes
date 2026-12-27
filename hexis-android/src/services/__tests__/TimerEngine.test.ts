@@ -259,7 +259,29 @@ beforeEach(() => {
         .rejects.toThrow('No active session');
     });
 
-    it('should throw error if not in RUNNING_FOCUS state', async () => {
+    it('should throw error if the session was INTERRUPTED', async () => {
+      const now = Date.now();
+      mockedLoadTimerState.mockReturnValue({
+        sessionId: 'session-123',
+        blockId: 'block-123',
+        taskTitle: 'Deep Work',
+        state: TimerState.INTERRUPTED,
+        focusDurationMs: 23 * 60 * 1000,
+        breakDurationMs: 7 * 60 * 1000,
+        startTimeMs: now,
+        breakStartTimeMs: null,
+        idleStartTimeMs: null,
+        logicalDay: '2025-01-15',
+        slotIndex: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await expect(engine.transitionToBreak())
+        .rejects.toThrow('Invalid transition: INTERRUPTED → RUNNING_BREAK');
+    });
+
+    it('should leave an already IDLE session unchanged', async () => {
       const idleSession: SessionData = {
         sessionId: 'session-123',
         blockId: 'block-123',
@@ -278,8 +300,9 @@ beforeEach(() => {
 
       mockedLoadTimerState.mockReturnValue(idleSession);
 
-      await expect(engine.transitionToBreak())
-        .rejects.toThrow('Invalid transition: IDLE → RUNNING_BREAK');
+      await expect(engine.transitionToBreak()).resolves.toEqual(idleSession);
+      expect(mockedUpdateTimerState).not.toHaveBeenCalled();
+      expect(onStateChange).not.toHaveBeenCalled();
     });
   });
 

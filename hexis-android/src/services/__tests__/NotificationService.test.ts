@@ -32,6 +32,7 @@ jest.mock('@notifee/react-native', () => ({
   onForegroundEvent: jest.fn(),
   onBackgroundEvent: jest.fn(),
   AndroidImportance: {
+    DEFAULT: 3,
     HIGH: 4,
   },
   AndroidCategory: {
@@ -49,21 +50,33 @@ describe('NotificationService', () => {
   });
 
   describe('initializeNotifications', () => {
-    it('should create notification channel with correct settings', async () => {
+    it('should create the alarm channel with the chime', async () => {
       await initializeNotifications();
 
       expect(notifee.createChannel).toHaveBeenCalledWith({
         id: 'hexis_timer_alarm',
         name: 'Timer Alarms',
-        description: 'High-priority timer notifications for focus and break cycles',
+        description: 'Sound alerts when timer phases complete',
         importance: AndroidImportance.HIGH,
         bypassDnd: true,
         vibration: true,
-        vibrationPattern: [300, 200, 300],
-        sound: 'default',
+        sound: 'alarm_chime',
         lights: true,
         lightColor: tokens.colors.accentFocus,
       });
+    });
+
+    it('should create a silent channel for timer progress', async () => {
+      await initializeNotifications();
+
+      expect(notifee.createChannel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'hexis_timer_status_silent_v1',
+          importance: AndroidImportance.DEFAULT,
+          sound: '',
+          vibration: false,
+        })
+      );
     });
 
     it('should throw error if channel creation fails', async () => {
@@ -123,9 +136,9 @@ describe('NotificationService', () => {
           subtitle: taskTitle,
           body: '23:00 remaining',
           android: expect.objectContaining({
-            channelId: 'hexis_timer_alarm',
+            channelId: 'hexis_timer_status_silent_v1',
             category: AndroidCategory.ALARM,
-            importance: AndroidImportance.HIGH,
+            importance: AndroidImportance.DEFAULT,
             ongoing: true,
             autoCancel: false,
             color: tokens.colors.accentFocus,
@@ -185,9 +198,9 @@ describe('NotificationService', () => {
           title: '☕ Break Time',
           body: 'Relax for 7:00',
           android: expect.objectContaining({
-            channelId: 'hexis_timer_alarm',
+            channelId: 'hexis_timer_status_silent_v1',
             category: AndroidCategory.ALARM,
-            importance: AndroidImportance.HIGH,
+            importance: AndroidImportance.DEFAULT,
             ongoing: true,
             autoCancel: false,
             color: tokens.colors.accentBreak,
@@ -234,7 +247,7 @@ describe('NotificationService', () => {
             ongoing: false,
             autoCancel: true,
             color: tokens.colors.accentSuccess,
-            sound: 'default',
+            sound: 'alarm_chime',
             timeoutAfter: 10000,
           }),
           data: {
@@ -244,6 +257,19 @@ describe('NotificationService', () => {
         })
       );
     });
+  });
+
+  it.each([
+    ['show focus', () => showFocusNotification('s', 'Task', 60_000)],
+    ['update focus', () => updateFocusNotification('s', 'Task', 30_000, 60_000)],
+    ['show break', () => showBreakNotification('s', 60_000)],
+    ['update break', () => updateBreakNotification('s', 30_000, 60_000)],
+  ])('keeps progress silent: %s', async (_name, display) => {
+    await display();
+
+    const { android } = (notifee.displayNotification as jest.Mock).mock.calls[0][0];
+    expect(android.channelId).toBe('hexis_timer_status_silent_v1');
+    expect(android.sound).toBeUndefined();
   });
 
   describe('updateFocusNotification', () => {

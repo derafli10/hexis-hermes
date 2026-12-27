@@ -80,11 +80,10 @@ npx jest --runInBand
 Hapus butir yang sudah diperbaiki dan diverifikasi.
 
 - Project pindah dari `C:\Projects` ke `D:\Projects`; path lama masih ada di `start-fastapi.cmd`, task `Hexis-FastAPI`, dan `mcp_servers.hexis_productivity` pada profil Hermes hexis.
-- `App.tsx:644-645` memakai `removePrefix`: `tsc` gagal.
 - Alarm tidak dijadwalkan ulang setelah reboot.
 - Channel alarm dibuat Notifee dengan `USAGE_NOTIFICATION`, bukan `USAGE_ALARM`.
 - Deep link `hexis://timer-alarm` dan `restore-timer` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState.
 - Auto-sync tidak pernah dimulai; sync hanya manual, 10 event per tekan. Satu event yang ditolak menahan seluruh antrean.
 - Tombol Cancel/Skip Break pada notifikasi tidak berfungsi saat app di background (`index.ts`, TODO).
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
-- Test gagal: `TimerEngine` (1), `NotificationService` (4), `DatabaseService` (suite tidak bisa dimuat). `AlarmScheduler` dan Kotlin belum punya test.
+- `AlarmScheduler` dan Kotlin belum punya test.

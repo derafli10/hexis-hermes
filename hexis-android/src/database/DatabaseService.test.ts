@@ -1,161 +1,152 @@
 /**
- * DatabaseService Test Suite
- * 
- * Manual test file to verify database operations.
- * Run these tests in the app to verify functionality.
+ * DatabaseService tests
+ *
+ * Runs the real schema and queries on an in-memory SQLite database.
+ * Only the expo-sqlite native binding is replaced.
  */
 
 import { dbService } from './DatabaseService';
 
-/**
- * Test database initialization
- */
-export async function testInitialization() {
-  console.log('Testing database initialization...');
-  await dbService.initialize();
-  console.log('✓ Database initialized successfully');
-}
+jest.mock('expo-sqlite', () => {
+  const { DatabaseSync } = require('node:sqlite');
 
-/**
- * Test task CRUD operations
- */
-export async function testTaskOperations() {
-  console.log('Testing task CRUD operations...');
-  
-  // Create a task
-  const task = await dbService.createTask('Test Task', 'PENDING');
-  console.log('✓ Created task:', task);
-  
-  // Get all tasks
-  const tasks = await dbService.getTasks();
-  console.log('✓ Retrieved tasks:', tasks.length);
-  
-  // Update task
-  await dbService.updateTask(task.id, { status: 'DONE' });
-  console.log('✓ Updated task status');
-  
-  // Get task by ID
-  const updatedTask = await dbService.getTaskById(task.id);
-  console.log('✓ Retrieved updated task:', updatedTask);
-  
-  // Delete task
-  await dbService.deleteTask(task.id);
-  console.log('✓ Deleted task');
-}
+  return {
+    openDatabaseAsync: async () => {
+      const db = new DatabaseSync(':memory:');
 
-/**
- * Test schedule block CRUD operations
- */
-export async function testScheduleBlockOperations() {
-  console.log('Testing schedule block CRUD operations...');
-  
-  // Create a task first
-  const task = await dbService.createTask('Deep Work Session');
-  
-  // Create a schedule block
-  const block = await dbService.createBlock({
-    task_id: task.id,
-    logical_day: '2025-01-15',
-    slot_index: 0,
-    duration_ms: 3600000, // 60 minutes
+      return {
+        execAsync: async (sql: string) => db.exec(sql),
+        runAsync: async (sql: string, ...params: any[]) =>
+          db.prepare(sql).run(...params),
+        getAllAsync: async (sql: string, ...params: any[]) =>
+          db.prepare(sql).all(...params),
+        getFirstAsync: async (sql: string, ...params: any[]) =>
+          db.prepare(sql).get(...params) ?? null,
+        withTransactionAsync: async (callback: () => Promise<void>) => {
+          db.exec('BEGIN');
+          try {
+            await callback();
+            db.exec('COMMIT');
+          } catch (error) {
+            db.exec('ROLLBACK');
+            throw error;
+          }
+        },
+        closeAsync: async () => db.close(),
+      };
+    },
+  };
+});
+
+const DAY = '2026-12-27';
+
+const newBlock = (slotIndex = 0, taskId: string | null = null) => ({
+  task_id: taskId,
+  logical_day: DAY,
+  slot_index: slotIndex,
+  duration_ms: 30 * 60 * 1000,
+});
+
+const outbox = async () =>
+  (await dbService.getUnsyncedOutboxEvents(100)).map((event) => ({
+    type: event.event_type,
+    payload: JSON.parse(event.payload),
+  }));
+
+describe('DatabaseService', () => {
+  beforeEach(async () => {
+    await dbService.initialize();
   });
-  console.log('✓ Created schedule block:', block);
-  
-  // Get blocks by day
-  const blocks = await dbService.getBlocksByDay('2025-01-15');
-  console.log('✓ Retrieved blocks for day:', blocks.length);
-  
-  // Get block at slot
-  const slotBlock = await dbService.getBlockAtSlot('2025-01-15', 0);
-  console.log('✓ Retrieved block at slot 0:', slotBlock);
-  
-  // Update block
-  await dbService.updateBlock(block.id, { duration_ms: 7200000 }); // 120 minutes
-  console.log('✓ Updated block duration');
-  
-  // Delete block
-  await dbService.deleteBlock(block.id);
-  console.log('✓ Deleted block');
-  
-  // Cleanup task
-  await dbService.deleteTask(task.id);
-}
 
-/**
- * Test outbox event operations
- */
-export async function testOutboxEventOperations() {
-  console.log('Testing outbox event operations...');
-  
-  // Create an outbox event
-  const event = await dbService.createOutboxEvent('BLOCK_CREATED', {
-    blockId: 'test-block-id',
-    logicalDay: '2025-01-15',
+  afterEach(async () => {
+    await dbService.close();
   });
-  console.log('✓ Created outbox event:', event);
-  
-  // Get unsynced events
-  const unsyncedEvents = await dbService.getUnsyncedOutboxEvents(10);
-  console.log('✓ Retrieved unsynced events:', unsyncedEvents.length);
-  
-  // Mark event as synced
-  await dbService.markEventSynced(event.id);
-  console.log('✓ Marked event as synced');
-  
-  // Verify no unsynced events
-  const remainingEvents = await dbService.getUnsyncedOutboxEvents(10);
-  console.log('✓ Remaining unsynced events:', remainingEvents.length);
-  
-  // Cleanup synced events
-  await dbService.cleanupSyncedEvents();
-  console.log('✓ Cleaned up synced events');
-}
 
-/**
- * Test transaction rollback
- */
-export async function testTransactionRollback() {
-  console.log('Testing transaction rollback...');
-  
-  try {
-    await dbService.runTransaction(async () => {
-      // Create a task
-      const task = await dbService.createTask('Transaction Test');
-      console.log('Created task in transaction:', task.id);
-      
-      // Throw an error to trigger rollback
-      throw new Error('Simulated error');
+  it('creates, updates and deletes tasks', async () => {
+    const task = await dbService.createTask('Write tests');
+    expect(await dbService.getTaskById(task.id)).toMatchObject({
+      title: 'Write tests',
+      status: 'PENDING',
     });
-  } catch (error) {
-    console.log('✓ Transaction rolled back as expected');
-  }
-  
-  // Verify no task was created
-  const tasks = await dbService.getTasks();
-  const transactionTask = tasks.find(t => t.title === 'Transaction Test');
-  if (!transactionTask) {
-    console.log('✓ Task was not persisted (rollback successful)');
-  } else {
-    console.error('✗ Task was persisted (rollback failed)');
-  }
-}
 
-/**
- * Run all tests
- */
-export async function runAllDatabaseTests() {
-  console.log('=== Starting Database Tests ===\n');
-  
-  try {
-    await testInitialization();
-    await testTaskOperations();
-    await testScheduleBlockOperations();
-    await testOutboxEventOperations();
-    await testTransactionRollback();
-    
-    console.log('\n=== All Tests Passed ===');
-  } catch (error) {
-    console.error('\n=== Test Failed ===');
-    console.error(error);
-  }
-}
+    await dbService.updateTask(task.id, { status: 'DONE' });
+    expect((await dbService.getTaskById(task.id))?.status).toBe('DONE');
+
+    await dbService.deleteTask(task.id);
+    expect(await dbService.getTaskById(task.id)).toBeNull();
+  });
+
+  it('writes an outbox event for every block change', async () => {
+    const task = await dbService.createTask('Deep work');
+    const block = await dbService.createBlock(newBlock(3, task.id));
+    await dbService.updateBlock(block.id, { slot_index: 4 });
+    await dbService.deleteBlock(block.id);
+
+    expect(await dbService.getBlocksByDay(DAY)).toEqual([]);
+
+    const events = await outbox();
+    expect(events.map((event) => event.type).sort()).toEqual([
+      'BLOCK_CREATED',
+      'BLOCK_DELETED',
+      'BLOCK_UPDATED',
+    ]);
+    expect(
+      events.find((event) => event.type === 'BLOCK_UPDATED')?.payload,
+    ).toMatchObject({ id: block.id, task_title: 'Deep work', slot_index: 4 });
+  });
+
+  it('does not save a block when its outbox event cannot be written', async () => {
+    await dbService.getConnection().execAsync(`
+      CREATE TRIGGER reject_outbox BEFORE INSERT ON outbox_events
+      BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END;
+    `);
+
+    await expect(dbService.createBlock(newBlock())).rejects.toThrow(
+      'outbox unavailable',
+    );
+    expect(await dbService.getBlocksByDay(DAY)).toEqual([]);
+  });
+
+  it('rejects two blocks in the same slot without queuing an event', async () => {
+    await dbService.createBlock(newBlock(5));
+
+    await expect(dbService.createBlock(newBlock(5))).rejects.toThrow();
+    expect(await outbox()).toHaveLength(1);
+  });
+
+  it('keeps the block when its task is deleted', async () => {
+    const task = await dbService.createTask('Temporary');
+    const block = await dbService.createBlock(newBlock(1, task.id));
+
+    await dbService.deleteTask(task.id);
+
+    expect(await dbService.getBlockAtSlot(DAY, 1)).toMatchObject({
+      id: block.id,
+      task_id: null,
+    });
+  });
+
+  it('cleans up only old events that were already synced', async () => {
+    const synced = await dbService.createOutboxEvent('TIMER_STARTED', {});
+    const pending = await dbService.createOutboxEvent('TIMER_FOCUS_END', {});
+    await dbService.markEventSynced(synced.id);
+
+    await dbService.cleanupSyncedEvents(Date.now() + 1);
+
+    const rows = await dbService
+      .getConnection()
+      .getAllAsync<{ id: string }>('SELECT id FROM outbox_events');
+    expect(rows.map((row) => row.id)).toEqual([pending.id]);
+  });
+
+  it('rolls back a failed transaction', async () => {
+    await expect(
+      dbService.runTransaction(async () => {
+        await dbService.createTask('Rolled back');
+        throw new Error('Simulated error');
+      }),
+    ).rejects.toThrow('Simulated error');
+
+    expect(await dbService.getTasks()).toEqual([]);
+  });
+});

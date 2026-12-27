@@ -30,7 +30,7 @@ This module provides the complete database schema and service layer for the Hexi
 - **schema.ts**: SQL CREATE TABLE statements and indices
 - **DatabaseService.ts**: Service wrapper with CRUD operations
 - **index.ts**: Module exports
-- **DatabaseService.test.ts**: Manual test suite
+- **DatabaseService.test.ts**: Jest tests on an in-memory SQLite database
 
 ## Usage
 
@@ -168,12 +168,10 @@ await dbService.runTransaction(async () => {
 
 ## Testing
 
-Run manual tests in the app:
+Run from `hexis-android`. The tests use Node's built-in `node:sqlite` and never touch app data:
 
-```typescript
-import { runAllDatabaseTests } from '@/database/DatabaseService.test';
-
-await runAllDatabaseTests();
+```powershell
+npx jest DatabaseService
 ```
 
 ## Notes
