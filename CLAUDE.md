@@ -93,7 +93,7 @@ Hapus butir yang sudah diperbaiki dan diverifikasi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.
 - Tombol notifikasi terverifikasi lewat log HP dan bridge (2026-12-27): Cancel dan Skip Break saat app di background, serta Cancel saat app tertutup (dua kali). Belum diuji: Skip Break saat app tertutup, dan mengetuk badan notifikasi saat app tertutup (sesi harus tetap berjalan).
-- Banner sync gagal (`SyncStatusBanner`) belum diuji di HP.
+- Banner sync gagal terverifikasi di HP (2026-12-27): pengguna melihatnya saat data tertahan 22 menit, dan data masuk setelah koneksi pulih. Varian token ditolak dan error bridge baru diuji lewat test otomatis.
 - Notifikasi "Focus Mode Active" tidak berganti saat Focus habis dan app di background, karena `AlarmReceiver` tidak menyentuh notifikasi progress; baru berganti saat app dibuka.
 - Journal (MCP dan `routes/agent.py`) memakai hari kalender WIB, bukan cutoff 03:00.
 - Alarm di Infinix X6886 (2026-12-27): log HP mengonfirmasi chime Focus dan Break pada mode normal dan DND. Silent dan layar terkunci belum terkonfirmasi di log.
