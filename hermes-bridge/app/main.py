@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +17,36 @@ from app.services.database import db_repo
 from app.services.ollama_client import ollama_client
 
 logger = logging.getLogger(__name__)
+
+
+TELEGRAM_RETRY_SECONDS = 30.0
+
+
+async def connect_telegram(
+    state: Any,
+    telegram_router: Any,
+    checkin_orchestrator: Any,
+    retry_seconds: float = TELEGRAM_RETRY_SECONDS,
+) -> None:
+    """Connect to Telegram, retrying until the network is available.
+
+    The bridge starts together with the laptop, often before the network is up.
+    """
+    while True:
+        try:
+            await telegram_router.start()
+            break
+        except Exception as exc:
+            logger.warning(
+                "Telegram connection failed, retrying in %.0f seconds: %s",
+                retry_seconds,
+                exc,
+            )
+            await asyncio.sleep(retry_seconds)
+
+    state.telegram_connected = True
+    checkin_orchestrator.start_recovery_worker()
+    await checkin_orchestrator.flush_unsent_checkins()
 
 
 @asynccontextmanager
@@ -45,6 +75,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     telegram_router = None
     checkin_orchestrator = None
+    telegram_task: asyncio.Task[None] | None = None
     try:
         from app.services.checkin_orchestrator import CheckinOrchestrator
         from app.services.telegram_router import TelegramRouter
@@ -57,10 +88,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
             app.state.telegram_router = telegram_router
             app.state.checkin_orchestrator = checkin_orchestrator
-            await telegram_router.start()
-            app.state.telegram_connected = True
-            await checkin_orchestrator.flush_unsent_checkins()
-            checkin_orchestrator.start_recovery_worker()
+            telegram_task = asyncio.create_task(
+                connect_telegram(app.state, telegram_router, checkin_orchestrator)
+            )
     except ImportError:
         pass
     except Exception as exc:
@@ -69,6 +99,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        if telegram_task is not None:
+            telegram_task.cancel()
+            await asyncio.gather(telegram_task, return_exceptions=True)
         if checkin_orchestrator is not None and hasattr(checkin_orchestrator, "stop"):
             await checkin_orchestrator.stop()
         if telegram_router is not None and hasattr(telegram_router, "stop"):

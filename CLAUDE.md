@@ -85,7 +85,7 @@ npx jest --runInBand
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8765
 ```
 
-FastAPI otomatis berjalan saat login lewat scheduled task `Hexis-FastAPI` (port 8765); mengubah task butuh PowerShell Administrator.
+FastAPI dijalankan scheduled task `Hexis-FastAPI` (port 8765): saat startup, saat login, dan dicek tiap menit supaya menyala lagi bila mati. Pengecekan itu wajib: laptop memakai Fast Startup, dan drive `D:` dipasang ulang saat menyala, sehingga proses lama crash dengan `0xC0000006`. Mengubah task butuh PowerShell Administrator. Koneksi Telegram dicoba ulang tiap 30 detik bila jaringan belum siap.
 `venv` untuk FastAPI, `.mcp-venv` untuk MCP server. Jalankan lewat `python.exe -m ...`; launcher `.exe` di kedua venv menyimpan path `C:\` lama.
 
 ## Masalah terbuka (audit 2026-12-27)
