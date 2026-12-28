@@ -1,5 +1,7 @@
 # Hexis × Hermes MVP
 
+> **Not open source. All rights reserved.** You may read this code, but not use, copy, modify, or distribute it without written permission. See [LICENSE](LICENSE).
+
 **Version:** 1.0.0  
 **Target Period:** December 23, 2026 - January 22, 2027 (30-day deployment)
 
@@ -86,7 +88,11 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8765
 
 ## License
 
-Proprietary - Personal project for academic discipline management
+Copyright (c) 2026 derafli10. All rights reserved.
+
+This is a personal project, not open source software. The code is public to read only; using, copying, modifying, or distributing it requires written permission. See [LICENSE](LICENSE).
+
+Third-party components keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Contact
 

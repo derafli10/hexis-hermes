@@ -1,6 +1,7 @@
 {
   "name": "hexis-android",
   "version": "1.0.0",
+  "license": "UNLICENSED",
   "main": "index.ts",
   "dependencies": {
     "@notifee/react-native": "^9.1.8",

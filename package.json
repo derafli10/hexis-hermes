@@ -1,4 +1,6 @@
 {
+  "private": true,
+  "license": "UNLICENSED",
   "dependencies": {
     "typescript": "^7.0.2"
   }

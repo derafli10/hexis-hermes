@@ -1,3 +1,16 @@
+# Third-party notices
+
+The [license of Hexis](LICENSE) does not apply to the components below. They keep
+their own licenses.
+
+Packages installed by npm, Gradle, and pip are not part of this repository. Their
+licenses come with each package.
+
+## Expo project template
+
+Parts of `hexis-android/` come from the Expo and React Native project templates.
+
+```text
 The MIT License (MIT)
 
 Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)
@@ -19,3 +32,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Files with a license notice of their own
+
+| Files | License |
+|---|---|
+| `hexis-android/android/gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` | Apache License 2.0 |
+| `hexis-android/android/app/src/main/res/drawable/rn_edit_text_material.xml` | Apache License 2.0 |
+
+## Fonts
+
+The fonts in `hexis-android/assets/fonts/` are licensed under the
+[SIL Open Font License 1.1](https://openfontlicense.org).
+
+- Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+- JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+- Newsreader: Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
