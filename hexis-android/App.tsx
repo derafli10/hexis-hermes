@@ -37,6 +37,7 @@ import { catchUpWithNative, startScheduledFocus } from './src/services/scheduled
 import { subscribeToTimer, timerEngine } from './src/services/sharedTimer';
 import {
   handleInitialTimerNotification,
+  handleTimerActionUrl,
   handleTimerNotificationEvent,
 } from './src/services/timerNotificationActions';
 import { updateTimerProgress } from './src/services/timerNotifications';
@@ -940,6 +941,12 @@ export default function App() {
     const handledUrls = new Set<string>();
 
     const processDeepLink = async (url: string) => {
+      if (mounted && url.includes('timer-action')) {
+        // Never skipped as a repeat: a second press must work if the first failed.
+        await handleTimerActionUrl(url);
+        return;
+      }
+
       if (!mounted || handledUrls.has(url)) {
         return;
       }

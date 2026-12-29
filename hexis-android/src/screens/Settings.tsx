@@ -34,7 +34,7 @@ import {
   syncService,
   updateSettings,
 } from '../services';
-import { syncScheduledFocus } from '../services/scheduledFocus';
+import { applyKeepAlive, syncScheduledFocus } from '../services/scheduledFocus';
 import { useTheme } from '../theme';
 
 export interface SettingsProps {
@@ -88,6 +88,12 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
     if ('autoStartFromSchedule' in updates || 'defaultFocusMin' in updates) {
       void syncScheduledFocus().catch((error) => {
         console.error('[Settings] Failed to update the schedule:', error);
+      });
+    }
+
+    if ('keepAlive' in updates) {
+      void applyKeepAlive().catch((error) => {
+        console.error('[Settings] Failed to change background mode:', error);
       });
     }
   }, []);
@@ -229,6 +235,7 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
                 }
                 const next = resetSettings();
                 dbService.notifyScheduleChanged();
+                await applyKeepAlive();
                 setForm(next);
                 setFocusMinText(String(next.defaultFocusMin));
                 setGraceMinText(String(next.graceWindowMin));
@@ -445,6 +452,23 @@ export function Settings({ onClose, onDataCleared }: SettingsProps) {
               testID="auto-start-switch"
               value={form.autoStartFromSchedule}
               onValueChange={(v) => persistField({ autoStartFromSchedule: v })}
+            />
+          </View>
+
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1, marginRight: 12 }}>
+              <Text style={{ color: tokens.colors.textPrimary, fontSize: 15 }}>
+                Selalu aktif di background
+              </Text>
+              <Text style={{ color: tokens.colors.textSecondary, fontSize: 13, marginTop: 2 }}>
+                Menampilkan notifikasi tetap berisi sesi yang berjalan atau blok
+                berikutnya.
+              </Text>
+            </View>
+            <Switch
+              testID="keep-alive-switch"
+              value={form.keepAlive}
+              onValueChange={(v) => persistField({ keepAlive: v })}
             />
           </View>
 

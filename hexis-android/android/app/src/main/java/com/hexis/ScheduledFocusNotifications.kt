@@ -19,6 +19,9 @@ object ScheduledFocusNotifications {
     /** Silent. For information that needs no attention. */
     private const val INFO_CHANNEL_ID = "hexis_schedule_info_v1"
 
+    /** Removing a notification stops its sound, and the chime lasts 19 seconds. */
+    private const val CHIME_VISIBLE_MS = 25_000L
+
     fun showPrompt(context: Context, block: ScheduledBlock, autoStartMs: Long) {
         show(
             context,
@@ -38,16 +41,31 @@ object ScheduledFocusNotifications {
         focusEndMs: Long,
         withChime: Boolean
     ) {
+        // KeepAliveService already shows the session. Only the chime needs this.
+        val temporary = KeepAliveService.isEnabled(context)
+        if (temporary && !withChime) {
+            dismiss(context)
+            return
+        }
+
         show(
             context,
             builder(context, if (withChime) TimerAlarmChannel.ID else INFO_CHANNEL_ID)
                 .setContentTitle("Fokus dimulai: ${block.taskTitle}")
                 .setContentText("Berjalan sampai ${clock(focusEndMs)}")
-                .setCategory(Notification.CATEGORY_PROGRESS)
-                .setOngoing(true)
+                // Do Not Disturb only lets a chime through in the alarm category.
+                .setCategory(
+                    if (withChime) Notification.CATEGORY_ALARM else Notification.CATEGORY_PROGRESS
+                )
+                .setOngoing(!temporary)
                 .setWhen(focusEndMs)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
+                .apply {
+                    if (temporary && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        setTimeoutAfter(CHIME_VISIBLE_MS)
+                    }
+                }
         )
     }
 

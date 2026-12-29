@@ -39,6 +39,11 @@ class ScheduledFocusModule(reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun setKeepAlive(enabled: Boolean, promise: Promise) = settle(promise) {
+        KeepAliveService.setEnabled(reactApplicationContext, enabled)
+    }
+
+    @ReactMethod
     fun markStarted(blockId: String, promise: Promise) = settle(promise) {
         ScheduledFocusManager.markStarted(reactApplicationContext, blockId)
     }

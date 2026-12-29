@@ -14,10 +14,12 @@ import { getFocusCycle } from './focusCycle';
 import { NativeTimerState } from './NativeTimerState';
 import { getSettings } from './SettingsService';
 import { subscribeToTimer, timerEngine } from './sharedTimer';
+import { syncTimerNotification } from './timerNotifications';
 import { NativeSession, TimerState } from './TimerTypes';
 
 interface ScheduledFocusModuleInterface {
   syncSchedule(blocksJson: string): Promise<null>;
+  setKeepAlive(enabled: boolean): Promise<null>;
   markStarted(blockId: string): Promise<null>;
   readSessions(): Promise<string>;
   acknowledgeSessions(sessionIds: string[]): Promise<null>;
@@ -65,6 +67,15 @@ async function upcomingFocusBlocks() {
       };
     })
     .filter((block) => block.endMs > now);
+}
+
+/** Start or stop the permanent notification, see KeepAliveService.kt. */
+export function applyKeepAlive(): Promise<void> {
+  return inOrder(async () => {
+    await nativeModule()?.setKeepAlive(getSettings().keepAlive);
+    // Exactly one of the two shows a running session.
+    syncTimerNotification(timerEngine.getCurrentSession());
+  });
 }
 
 /** Send the schedule of the coming week to native code. */

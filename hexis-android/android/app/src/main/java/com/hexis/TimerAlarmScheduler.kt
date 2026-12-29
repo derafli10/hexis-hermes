@@ -44,9 +44,9 @@ object TimerAlarmScheduler {
                     pendingIntent
                 )
             } else {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMs,
+                // An alarm clock is the type a system may not delay to save power.
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMs, openAppIntent(context)),
                     pendingIntent
                 )
             }
@@ -67,6 +67,15 @@ object TimerAlarmScheduler {
             false
         }
     }
+
+    /** Opened when the user taps the alarm in the system UI. */
+    private fun openAppIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
     fun cancel(context: Context, alarmId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

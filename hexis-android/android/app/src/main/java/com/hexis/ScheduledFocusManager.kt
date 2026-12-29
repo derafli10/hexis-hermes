@@ -73,6 +73,15 @@ object ScheduledFocusManager {
     }
 
     @Synchronized
+    fun nextBlock(context: Context, nowMs: Long): ScheduledBlock? {
+        val store = ScheduledFocusStore(context)
+        val handled = store.handledKeys
+        return store.blocks
+            .filter { it.startMs > nowMs && it.key !in handled }
+            .minByOrNull { it.startMs }
+    }
+
+    @Synchronized
     fun sessionsJson(context: Context): String = ScheduledFocusStore(context).sessionsJson
 
     /** JavaScript has taken over these sessions and shows its own notification. */

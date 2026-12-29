@@ -26,6 +26,7 @@ export interface AppSettings extends HostConfig {
   graceWindowMin: number;
   onboardingComplete: boolean;
   autoStartFromSchedule: boolean;
+  keepAlive: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   graceWindowMin: 15,
   onboardingComplete: false,
   autoStartFromSchedule: true,
+  keepAlive: true,
 };
 
 const settingsStorage = createMMKV({

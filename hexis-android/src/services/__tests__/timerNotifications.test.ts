@@ -4,6 +4,7 @@
  */
 
 import notifee from '@notifee/react-native';
+import { updateSettings } from '../SettingsService';
 import { SessionData, TimerState } from '../TimerTypes';
 import {
   syncTimerNotification,
@@ -14,6 +15,18 @@ import {
 const mockVisible = new Map<string, string>();
 // Showing takes longer than cancelling, as seen in the log of the phone.
 const mockWait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+jest.mock('react-native-mmkv', () => ({
+  createMMKV: () => {
+    const values = new Map<string, string>();
+    return {
+      set: (key: string, value: string) => values.set(key, value),
+      getString: (key: string) => values.get(key),
+      remove: (key: string) => values.delete(key),
+      contains: (key: string) => values.has(key),
+    };
+  },
+}));
 
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
@@ -48,8 +61,43 @@ const session = (state: TimerState, sessionId = 's1'): SessionData => ({
   updatedAt: 1,
 });
 
-describe('timer notifications', () => {
+describe('with the permanent notification of KeepAliveService', () => {
+  const settle = async () => {
+    await timerNotificationsSettled();
+    return [...mockVisible.keys()];
+  };
+
   beforeEach(async () => {
+    updateSettings({ keepAlive: true });
+    syncTimerNotification(null);
+    await timerNotificationsSettled();
+    mockVisible.clear();
+  });
+
+  it.each([TimerState.RUNNING_FOCUS, TimerState.RUNNING_BREAK])(
+    'shows no second notification during %s',
+    async (state) => {
+      syncTimerNotification(session(state));
+      updateTimerProgress(session(state), 60_000);
+
+      expect(await settle()).toEqual([]);
+    },
+  );
+
+  it('removes the old notification when it is turned on during a session', async () => {
+    updateSettings({ keepAlive: false });
+    syncTimerNotification(session(TimerState.RUNNING_FOCUS));
+    expect(await settle()).toEqual(['focus_notification']);
+
+    updateSettings({ keepAlive: true });
+    updateTimerProgress(session(TimerState.RUNNING_FOCUS), 60_000);
+    expect(await settle()).toEqual([]);
+  });
+});
+
+describe('timer notifications without the permanent notification', () => {
+  beforeEach(async () => {
+    updateSettings({ keepAlive: false });
     syncTimerNotification(null);
     await timerNotificationsSettled();
     mockVisible.clear();

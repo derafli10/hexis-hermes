@@ -1,6 +1,8 @@
 /**
- * Handles Cancel and Skip Break on the progress notification, both in the
- * foreground and from Notifee's background handler, where no UI may exist.
+ * Handles Cancel and Skip Break on the notification of a running session.
+ *
+ * The permanent notification of KeepAliveService.kt sends a link. The Notifee
+ * notification sends an event, also to its background handler without any UI.
  */
 
 import notifee, { EventType } from '@notifee/react-native';
@@ -16,16 +18,8 @@ interface TimerNotificationDetail {
   notification?: { data?: { [key: string]: unknown } };
 }
 
-export async function handleTimerNotificationEvent(
-  type: EventType,
-  detail: TimerNotificationDetail,
-): Promise<void> {
-  const action = detail.pressAction?.id;
-
-  if (
-    type !== EventType.ACTION_PRESS ||
-    (action !== 'cancel' && action !== 'skip_break')
-  ) {
+async function runAction(action: string | undefined, sessionId: unknown): Promise<void> {
+  if (action !== 'cancel' && action !== 'skip_break') {
     return;
   }
 
@@ -40,7 +34,7 @@ export async function handleTimerNotificationEvent(
 
     if (!session) {
       syncTimerNotification(null);
-    } else if (session.sessionId === detail.notification?.data?.sessionId) {
+    } else if (session.sessionId === sessionId) {
       if (action === 'cancel') {
         await timerEngine.cancel();
       } else if (session.state === TimerState.RUNNING_BREAK) {
@@ -60,6 +54,23 @@ export async function handleTimerNotificationEvent(
     // Android may stop the process as soon as this handler returns.
     await timerEngine.settled();
     await timerNotificationsSettled();
+  }
+}
+
+export async function handleTimerNotificationEvent(
+  type: EventType,
+  detail: TimerNotificationDetail,
+): Promise<void> {
+  if (type === EventType.ACTION_PRESS) {
+    await runAction(detail.pressAction?.id, detail.notification?.data?.sessionId);
+  }
+}
+
+/** Handle a button on the permanent notification. Safe to repeat. */
+export async function handleTimerActionUrl(url: string): Promise<void> {
+  const match = /^hexis:\/\/timer-action\?action=(\w+)&sessionId=([\w-]+)$/.exec(url);
+  if (match) {
+    await runAction(match[1], match[2]);
   }
 }
 

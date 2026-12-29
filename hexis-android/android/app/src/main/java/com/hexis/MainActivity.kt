@@ -27,6 +27,7 @@ class MainActivity : ReactActivity() {
     handleSpecialIntents(intent)
 
     super.onCreate(null)
+    KeepAliveService.start(this)
   }
 
   override fun onNewIntent(intent: Intent) {

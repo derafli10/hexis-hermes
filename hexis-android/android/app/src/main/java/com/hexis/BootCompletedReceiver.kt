@@ -34,6 +34,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
             return
         }
 
+        KeepAliveService.start(context)
+
         // The timer first, so a due block sees the session that is still running.
         restoreTimer(context)
         ScheduledFocusManager.restoreAfterBoot(context)

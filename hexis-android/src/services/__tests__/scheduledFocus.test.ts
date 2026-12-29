@@ -3,6 +3,7 @@
  * sessions it started end up in the outbox.
  */
 
+import notifee from '@notifee/react-native';
 import { DeviceEventEmitter, NativeModules } from 'react-native';
 import { dbService } from '../../database/DatabaseService';
 import { shiftBlocksForward } from '../../database/blockOperations';
@@ -10,12 +11,14 @@ import { getSlotStartTime } from '../../utils/logicalDay';
 import { focusUntilBlockEnd, getFocusCycle } from '../focusCycle';
 import { NativeTimerState } from '../NativeTimerState';
 import {
+  applyKeepAlive,
   catchUpWithNative,
   startScheduledFocus,
   syncScheduledFocus,
 } from '../scheduledFocus';
 import { resetSettings, updateSettings } from '../SettingsService';
 import { subscribeToTimer, timerEngine } from '../sharedTimer';
+import { timerNotificationsSettled } from '../timerNotifications';
 import { TimerState } from '../TimerTypes';
 
 jest.mock('expo-sqlite', () =>
@@ -66,6 +69,7 @@ const NINE = getSlotStartTime(DAY, 12);
 
 const native = {
   syncSchedule: jest.fn(async (_json: string) => null),
+  setKeepAlive: jest.fn(async (_enabled: boolean) => null),
   markStarted: jest.fn(async (_blockId: string) => null),
   readSessions: jest.fn(async () => '[]'),
   acknowledgeSessions: jest.fn(async (_ids: string[]) => null),
@@ -265,6 +269,27 @@ describe('syncScheduledFocus', () => {
 
     expect(native.markStarted).toHaveBeenCalledWith(block.id);
     stop();
+  });
+});
+
+describe('applyKeepAlive', () => {
+  it('is on by default and follows the setting', async () => {
+    await applyKeepAlive();
+    updateSettings({ keepAlive: false });
+    await applyKeepAlive();
+
+    expect(native.setKeepAlive.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('brings back the normal timer notification when turned off during Focus', async () => {
+    await timerEngine.startFocus('b1', 'Task', 'LOCK_IN', DAY, 12);
+    await timerNotificationsSettled();
+    expect(notifee.displayNotification).not.toHaveBeenCalled();
+
+    updateSettings({ keepAlive: false });
+    await applyKeepAlive();
+    await timerNotificationsSettled();
+    expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,6 +1,9 @@
 /**
  * Keeps the silent progress notification in line with the timer state.
  *
+ * Only used while "Selalu aktif di background" is off. Otherwise the permanent
+ * notification of KeepAliveService.kt shows the session, with the same buttons.
+ *
  * Notifee calls are asynchronous, so all of them go through one queue. Work for
  * a state that has been replaced in the meantime is skipped. Without this, a
  * Break notification could appear after the session had already ended.
@@ -13,11 +16,14 @@ import {
   updateBreakNotification,
   updateFocusNotification,
 } from './NotificationService';
+import { getSettings } from './SettingsService';
 import { SessionData, TimerState } from './TimerTypes';
 
 // undefined until the first state change after the app started.
 let current: SessionData | null | undefined;
 let queue: Promise<void> = Promise.resolve();
+// False once the notifications were removed for the permanent one.
+let shown = true;
 
 function enqueue(work: () => Promise<void>): void {
   queue = queue.then(work).catch((error) => {
@@ -26,14 +32,16 @@ function enqueue(work: () => Promise<void>): void {
 }
 
 async function show(session: SessionData | null): Promise<void> {
-  if (session?.state === TimerState.RUNNING_FOCUS) {
+  shown = !getSettings().keepAlive;
+
+  if (shown && session?.state === TimerState.RUNNING_FOCUS) {
     await cancelNotification('break');
     await showFocusNotification(
       session.sessionId,
       session.taskTitle,
       session.focusDurationMs,
     );
-  } else if (session?.state === TimerState.RUNNING_BREAK) {
+  } else if (shown && session?.state === TimerState.RUNNING_BREAK) {
     await cancelNotification('focus');
     await showBreakNotification(session.sessionId, session.breakDurationMs);
   } else {
@@ -55,6 +63,14 @@ export function syncTimerNotification(session: SessionData | null): void {
 
 /** Update the countdown of the running phase. */
 export function updateTimerProgress(session: SessionData, remainingMs: number): void {
+  if (getSettings().keepAlive) {
+    if (shown) {
+      // Left over from before the setting or the app version changed.
+      syncTimerNotification(session);
+    }
+    return;
+  }
+
   if (current === undefined) {
     // The app was restarted during this phase.
     current = session;

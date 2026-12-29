@@ -45,6 +45,9 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        // Alarms may start services, so bring it back if the system stopped it.
+        KeepAliveService.start(context)
+
         val alarmId = intent.getStringExtra(EXTRA_ALARM_ID)
 
         if (alarmId.isNullOrBlank()) {

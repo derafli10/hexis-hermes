@@ -10,6 +10,7 @@ import { NativeTimerState } from '../NativeTimerState';
 import { subscribeToTimer, timerEngine } from '../sharedTimer';
 import {
   handleInitialTimerNotification,
+  handleTimerActionUrl,
   handleTimerNotificationEvent,
 } from '../timerNotificationActions';
 import { SessionData, TimerState } from '../TimerTypes';
@@ -170,6 +171,40 @@ describe('timer notification actions', () => {
 
       (notifee.getInitialNotification as jest.Mock).mockRejectedValueOnce(new Error('x'));
       await handleInitialTimerNotification();
+
+      expect(timerEngine.getCurrentSession()?.state).toBe(TimerState.RUNNING_FOCUS);
+    });
+  });
+
+  describe('on the permanent notification', () => {
+    const pressUrl = (id: string, sessionId: string) =>
+      handleTimerActionUrl(`hexis://timer-action?action=${id}&sessionId=${sessionId}`);
+
+    it('handles Cancel', async () => {
+      const { sessionId } = await start();
+
+      await pressUrl('cancel', sessionId);
+
+      expect(timerEngine.getCurrentSession()).toBeNull();
+      expect(await outboxTypes()).toEqual(['TIMER_STARTED', 'TIMER_INTERRUPTED']);
+    });
+
+    it('handles Skip Break', async () => {
+      const { sessionId } = await startBreak();
+
+      await pressUrl('skip_break', sessionId);
+
+      expect(cancelBreakEndAlarm).toHaveBeenCalledWith(sessionId);
+      expect(timerEngine.getCurrentSession()?.state).toBe(TimerState.IDLE);
+    });
+
+    it('keeps the session for an older session or another link', async () => {
+      // Android can hand the same link to the app again when it is reopened.
+      const { sessionId } = await start();
+
+      await pressUrl('cancel', 'old-session');
+      await pressUrl('restore', sessionId);
+      await handleTimerActionUrl('hexis://timer-alarm?alarmId=cancel');
 
       expect(timerEngine.getCurrentSession()?.state).toBe(TimerState.RUNNING_FOCUS);
     });
