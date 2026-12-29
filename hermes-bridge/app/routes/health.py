@@ -1,6 +1,8 @@
-"""Health check endpoint (GET /api/health)."""
+"""Health check endpoints (GET /api/health and GET /api/alive)."""
 
 from __future__ import annotations
+
+import logging
 
 import httpx
 from fastapi import APIRouter, Request
@@ -9,6 +11,22 @@ from app.config import settings
 from app.models.schemas import HealthOut
 
 router = APIRouter(prefix="/api", tags=["health"])
+
+
+class _HideAlive(logging.Filter):
+    """Keep the polling of run-fastapi.ps1 out of the access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/alive" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_HideAlive())
+
+
+@router.get("/alive")
+async def alive() -> dict[str, str]:
+    """Show that the server itself works, without checking other services."""
+    return {"status": "ok"}
 
 
 async def _check_ollama(request: Request) -> bool:
