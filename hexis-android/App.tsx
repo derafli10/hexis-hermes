@@ -126,6 +126,14 @@ function MainContent({
     setRefreshKey((prev) => prev + 1);
   }, []);
 
+  // A session that ended in the background may be stored after the timeline
+  // has loaded. Load it again, so the session is counted.
+  const sessionId = activeSession?.sessionId;
+  const sessionState = activeSession?.state;
+  useEffect(() => {
+    void timerEngine.settled().then(triggerTimelineRefresh);
+  }, [timerEngine, sessionId, sessionState, triggerTimelineRefresh]);
+
   const handleOpenBlockEditor = useCallback(
     async (request: BlockEditorRequest) => {
       const [tasks, dayBlocks] = await Promise.all([

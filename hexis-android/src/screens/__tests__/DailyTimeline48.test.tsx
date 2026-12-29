@@ -27,8 +27,13 @@ jest.mock('@notifee/react-native', () => ({
 const mockInitialize = jest.fn().mockResolvedValue(undefined);
 const mockGetBlocksByDay = jest.fn();
 const mockGetTasks = jest.fn();
+const mockGetOutboxRows = jest.fn();
 
 jest.mock('../../database/DatabaseService', () => ({
+  dbService: {
+    isInitialized: () => true,
+    getConnection: () => ({ getAllAsync: mockGetOutboxRows }),
+  },
   DatabaseService: {
     getInstance: jest.fn(() => ({
       initialize: mockInitialize,
@@ -44,6 +49,7 @@ describe('DailyTimeline48 (Task 12)', () => {
     jest.spyOn(logicalDayUtils, 'calculateLogicalDay').mockReturnValue('2025-01-15');
     jest.spyOn(logicalDayUtils, 'timeToSlotIndex').mockReturnValue(2);
 
+    mockGetOutboxRows.mockResolvedValue([]);
     mockGetTasks.mockResolvedValue([
       {
         id: 'task-1',
@@ -101,6 +107,35 @@ describe('DailyTimeline48 (Task 12)', () => {
     expect(getByText('Wed, Jan 15 2025')).toBeTruthy();
     expect(getByText('Deep Focus Session')).toBeTruthy();
     expect(getByTestId('current-time-indicator')).toBeTruthy();
+  });
+
+  it('counts a block whose session was completed, also when its task is not ticked off', async () => {
+    const block = {
+      task_id: 'task-1',
+      block_type: 'LOCK_IN',
+      logical_day: '2025-01-15',
+      duration_ms: 30 * 60 * 1000,
+      created_at: 1000,
+      updated_at: 1000,
+    };
+    mockGetBlocksByDay.mockResolvedValue([
+      { ...block, id: 'block-1', slot_index: 2 },
+      { ...block, id: 'block-2', slot_index: 3 },
+    ]);
+    const timeline = (refreshKey: number) => (
+      <ThemeProvider>
+        <DailyTimeline48 refreshKey={refreshKey} />
+      </ThemeProvider>
+    );
+
+    const { getByText, rerender } = await render(timeline(0));
+    await waitFor(() => expect(getByText('0/2 blocks')).toBeTruthy());
+
+    mockGetOutboxRows.mockResolvedValue([
+      { payload: JSON.stringify({ block_id: 'block-1' }) },
+    ]);
+    await rerender(timeline(1));
+    await waitFor(() => expect(getByText('1/2 blocks')).toBeTruthy());
   });
 
   it('navigates between previous, next, and today logical days', async () => {

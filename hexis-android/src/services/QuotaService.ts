@@ -46,7 +46,8 @@ export function computeQuotaProgress(
   };
 }
 
-async function getCompletedBlockIdsFromOutbox(): Promise<Set<string>> {
+/** Blocks with a session whose Focus has ended. */
+export async function getCompletedBlockIds(): Promise<Set<string>> {
   const ids = new Set<string>();
   try {
     if (!dbService.isInitialized()) return ids;
@@ -84,7 +85,7 @@ export async function getQuotaProgress(logicalDay: string): Promise<QuotaProgres
   const [blocks, tasks, completedBlockIds] = await Promise.all([
     dbService.getBlocksByDay(logicalDay),
     dbService.getTasks(),
-    getCompletedBlockIdsFromOutbox(),
+    getCompletedBlockIds(),
   ]);
 
   const tasksById: Record<string, Task> = {};

@@ -34,7 +34,7 @@ import {
 } from '../components';
 import { DatabaseService, ScheduleBlock, Task } from '../database/DatabaseService';
 import { duplicateLastNonEmptyDay } from '../database/blockOperations';
-import { computeQuotaProgress } from '../services/QuotaService';
+import { computeQuotaProgress, getCompletedBlockIds } from '../services/QuotaService';
 import { calculateStreak } from '../services/StreakService';
 import {
   fetchHistoricalDayCheckins,
@@ -126,6 +126,7 @@ export function DailyTimeline48({
 
   const [blocks, setBlocks] = useState<ScheduleBlock[]>([]);
   const [tasksById, setTasksById] = useState<Record<string, Task>>({});
+  const [completedBlockIds, setCompletedBlockIds] = useState<Set<string>>(() => new Set());
   const [streakCount, setStreakCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [datePickerVisible, setDatePickerVisible] = useState<boolean>(false);
@@ -158,9 +159,10 @@ export function DailyTimeline48({
     try {
       const db = DatabaseService.getInstance();
       await db.initialize();
-      const [dayBlocks, allTasks] = await Promise.all([
+      const [dayBlocks, allTasks, completedIds] = await Promise.all([
         db.getBlocksByDay(logicalDay),
         db.getTasks(),
+        getCompletedBlockIds(),
       ]);
 
       const taskMap: Record<string, Task> = {};
@@ -169,6 +171,7 @@ export function DailyTimeline48({
       }
 
       setTasksById(taskMap);
+      setCompletedBlockIds(completedIds);
       setBlocks(dayBlocks);
       const streak = await calculateStreak(todayLogicalDay).catch(() => 0);
       setStreakCount(streak);
@@ -263,8 +266,8 @@ export function DailyTimeline48({
   const isPastDay = logicalDay < todayLogicalDay;
 
   const quotaProgress = useMemo(
-    () => computeQuotaProgress(blocks, tasksById),
-    [blocks, tasksById],
+    () => computeQuotaProgress(blocks, tasksById, completedBlockIds),
+    [blocks, tasksById, completedBlockIds],
   );
 
   const handlePreviousDay = useCallback(() => {
