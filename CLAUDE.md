@@ -94,10 +94,9 @@ FastAPI dijalankan scheduled task `Hexis-FastAPI` (port 8765): saat startup, saa
 
 Hapus butir yang sudah diperbaiki dan diverifikasi.
 
-- Mulai dari jadwal terverifikasi di log HP saat app mati (2026-12-29): pengingat 12:30:00,7, mulai otomatis 12:31:00,9, chime Focus 12:53 dan Break 13:00 tepat waktu. Chime saat mulai otomatis dibisukan DND karena kategorinya `progress`; sudah diganti ke `alarm` dan terpasang di HP (2026-12-29 15:40), belum diuji. Notifikasi ber-chime harus selalu berkategori `alarm`.
+- Mulai dari jadwal terverifikasi di log HP saat app mati (2026-12-29): pengingat 12:30:00,7, mulai otomatis 12:31:00,9, chime Focus 12:53 dan Break 13:00 tepat waktu. Chime saat mulai otomatis dibisukan DND karena kategorinya `progress`; sudah diganti ke `alarm` dan terpasang di HP (2026-12-29 15:40). Pukul 16:31 tetap tidak berbunyi, karena `acknowledgeSessions` (JS mengambil alih sesi) menghapusnya 0,2 detik setelah dibuat. Chime kini punya notifikasi sementara sendiri (`CHIME_ID`), belum diuji di HP. Notifikasi ber-chime harus selalu berkategori `alarm`.
 - Notifikasi `KeepAliveService` terverifikasi lewat log HP dan bridge (2026-12-29): satu notifikasi per sesi, serta Cancel dan Skip Break saat app di background. Belum diuji: kedua tombol saat proses app sudah mati.
 - Pemulihan `run-fastapi.ps1` lulus uji crash dan macet di port terpisah (2026-12-29), tetapi belum terbukti setelah laptop dimatikan dan dinyalakan.
-- Hitungan "n/m blocks" di `DailyTimeline48` memanggil `computeQuotaProgress` tanpa `completedBlockIds`, jadi sesi yang selesai tidak dihitung (hanya tugas yang dicentang). Streak memakai `getQuotaProgress`, yang menghitungnya.
 - Deep link `hexis://timer-alarm` tidak sampai ke JS karena action intent bukan `ACTION_VIEW`; rekonsiliasi hanya lewat bootstrap dan AppState. Handler `restore-timer` di `App.tsx` tidak punya pengirim lagi.
 - Auto-sync tidak berjalan saat app di background, jadi check-in Telegram baru terkirim setelah app dibuka.
 - Penyimpanan balasan check-in bergantung pada model Hermes yang memilih memanggil tool. Teks terbukti tersimpan di chat asli (2026-12-27); voice note belum diuji. Model gratis kadang kena rate limit (429), sehingga pesan harus dikirim ulang.

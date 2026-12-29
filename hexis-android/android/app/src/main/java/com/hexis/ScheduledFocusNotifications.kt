@@ -11,10 +11,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The one notification for starting focus from the schedule. Each state replaces the last. */
+/**
+ * Notifications for starting focus from the schedule. Each state replaces the
+ * last, except the chime, which has its own notification.
+ */
 object ScheduledFocusNotifications {
     private const val TAG = "hexis_scheduled_focus"
     private const val ID = 1
+    private const val CHIME_ID = 2
 
     /** Silent. For information that needs no attention. */
     private const val INFO_CHANNEL_ID = "hexis_schedule_info_v1"
@@ -41,33 +45,45 @@ object ScheduledFocusNotifications {
         focusEndMs: Long,
         withChime: Boolean
     ) {
-        // KeepAliveService already shows the session. Only the chime needs this.
-        val temporary = KeepAliveService.isEnabled(context)
-        if (temporary && !withChime) {
+        if (withChime) {
+            showStartChime(context, block, focusEndMs)
+        }
+
+        // KeepAliveService already shows the session.
+        if (KeepAliveService.isEnabled(context)) {
             dismiss(context)
             return
         }
 
         show(
             context,
-            builder(context, if (withChime) TimerAlarmChannel.ID else INFO_CHANNEL_ID)
-                .setContentTitle("Fokus dimulai: ${block.taskTitle}")
-                .setContentText("Berjalan sampai ${clock(focusEndMs)}")
-                // Do Not Disturb only lets a chime through in the alarm category.
-                .setCategory(
-                    if (withChime) Notification.CATEGORY_ALARM else Notification.CATEGORY_PROGRESS
-                )
-                .setOngoing(!temporary)
-                .setWhen(focusEndMs)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .apply {
-                    if (temporary && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setTimeoutAfter(CHIME_VISIBLE_MS)
-                    }
-                }
+            started(context, INFO_CHANNEL_ID, block, focusEndMs)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setOngoing(true)
         )
     }
+
+    /**
+     * Separate, because JavaScript takes over the session at once and then
+     * removes the other notification, before Android has played the sound.
+     */
+    private fun showStartChime(context: Context, block: ScheduledBlock, focusEndMs: Long) {
+        val builder = started(context, TimerAlarmChannel.ID, block, focusEndMs)
+            // Do Not Disturb only lets a chime through in the alarm category.
+            .setCategory(Notification.CATEGORY_ALARM)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder.setTimeoutAfter(CHIME_VISIBLE_MS)
+        }
+        show(context, builder, CHIME_ID)
+    }
+
+    private fun started(context: Context, channelId: String, block: ScheduledBlock, focusEndMs: Long) =
+        builder(context, channelId)
+            .setContentTitle("Fokus dimulai: ${block.taskTitle}")
+            .setContentText("Berjalan sampai ${clock(focusEndMs)}")
+            .setWhen(focusEndMs)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
 
     fun showMissed(context: Context, block: ScheduledBlock) {
         show(
@@ -83,13 +99,18 @@ object ScheduledFocusNotifications {
         manager(context).cancel(TAG, ID)
     }
 
-    private fun show(context: Context, builder: Notification.Builder) {
+    /** Also stops the sound. */
+    fun dismissStartChime(context: Context) {
+        manager(context).cancel(TAG, CHIME_ID)
+    }
+
+    private fun show(context: Context, builder: Notification.Builder, id: Int = ID) {
         TimerAlarmChannel.ensure(context)
         ensureInfoChannel(context)
 
         // Android stays silent when it only updates a visible notification.
-        dismiss(context)
-        manager(context).notify(TAG, ID, builder.build())
+        manager(context).cancel(TAG, id)
+        manager(context).notify(TAG, id, builder.build())
     }
 
     @Suppress("DEPRECATION")

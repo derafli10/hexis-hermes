@@ -53,6 +53,11 @@ object ScheduledFocusManager {
             ScheduledFocusNotifications.dismiss(context)
         }
 
+        // The app also sends the schedule when a session ends, such as after Cancel.
+        if (runningUntil(context) == null) {
+            ScheduledFocusNotifications.dismissStartChime(context)
+        }
+
         store.blocks = blocks
         apply(context, store, previous)
     }

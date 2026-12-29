@@ -413,4 +413,27 @@ describe('catchUpWithNative', () => {
     expect(timerEngine.getCurrentSession()?.sessionId).toBe('s1');
     stop();
   });
+
+  it('sends the schedule after Cancel, which stops a start chime that still sounds', async () => {
+    const stop = startScheduledFocus();
+    await flush();
+    started(nativeSession('s1', NINE + MINUTE));
+    jest.setSystemTime(NINE + MINUTE);
+    DeviceEventEmitter.emit('HexisScheduledFocusStarted');
+    await flush();
+    const clear = NativeTimerState.clearTimerStateIfSession as jest.Mock;
+    clear.mockClear();
+    native.syncSchedule.mockClear();
+
+    await timerEngine.cancel();
+    await flush();
+
+    // Native code only stops the chime once no session is running.
+    expect(clear).toHaveBeenCalledWith('s1');
+    expect(native.syncSchedule).toHaveBeenCalled();
+    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(
+      native.syncSchedule.mock.invocationCallOrder.at(-1)!,
+    );
+    stop();
+  });
 });
